@@ -9,7 +9,8 @@
 # - validates the version (SemVer, not yet released, greater than the last release)
 # - after publishing creates the tag + GitHub release (test = pre-release) with a sorted commit list
 # - writes a job summary with the last release, the new version, the target and the published artifacts
-# - selects macos-latest when iOS/macOS targets are configured, otherwise ubuntu-latest
+# - builds Apple and non-Apple targets on their supported runners in parallel
+# - merges the generated publications before publishing once
 # - Maven Central requires GPG_KEY, GPG_PASSWORD, MAVEN_CENTRAL_USERNAME and
 #   MAVEN_CENTRAL_PASSWORD; GitHub publishing requires TARGET_REPOSITORY_TOKEN
 # - the caller must grant "contents: write"
@@ -89,7 +90,8 @@ jobs:
       maven-central-enabled: ${{ steps.read-config.outputs.maven-central-enabled }}
       github-enabled: ${{ steps.read-config.outputs.github-enabled }}
       java-version: ${{ steps.read-config.outputs.java-version }}
-      publish-runner: ${{ steps.detect-runner.outputs.publish-runner }}
+      group-id: ${{ steps.read-config.outputs.group-id }}
+      build-matrix: ${{ steps.detect-targets.outputs.build-matrix }}
       target-repository: ${{ steps.read-config.outputs.target-repository }}
       target-branch: ${{ steps.read-config.outputs.target-branch }}
       target-path: ${{ steps.read-config.outputs.target-path }}
@@ -268,29 +270,41 @@ jobs:
         with:
           java-version: ${{ steps.read-config.outputs.java-version }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
-          cache: 'gradle'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Detect required publish runner
-        id: detect-runner
+      - name: Detect configured target lanes
+        id: detect-targets
         shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
           tasks="$(CI=true ./gradlew -q tasks --all)"
-          runner=ubuntu-latest
+          matrix='{"include":['
+          separator=""
           if grep -Eiq '(^|:)compileKotlin(ios|macos)[[:alnum:]]*[[:space:]]+-' <<< "$tasks"; then
-            runner=macos-latest
+            matrix+="${separator}{\"lane\":\"apple\",\"runner\":\"macos-latest\"}"
+            separator=","
           fi
-          echo "publish-runner=$runner" >> "$GITHUB_OUTPUT"
-          echo "Publish runner: $runner"
+          if grep -Eiq '(^|:)(compileKotlin(android|jvm|linux|wasm|js)[[:alnum:]]*|compile[A-Za-z0-9]+KotlinAndroid)[[:space:]]+-' <<< "$tasks"; then
+            matrix+="${separator}{\"lane\":\"non-apple\",\"runner\":\"ubuntu-latest\"}"
+          fi
+          matrix+=']}'
+          if [[ "$matrix" == '{"include":[]}' ]]; then
+            echo "::error::Could not detect any configured Kotlin platform targets."
+            exit 1
+          fi
+          echo "build-matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Build lanes: $matrix"
 
-  publish-library:
-    name: Build and publish artifacts
+  build-platform:
+    name: Build ${{ matrix.lane }} targets
     needs: check-publishing
-    runs-on: ${{ needs.check-publishing.outputs.publish-runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check-publishing.outputs.build-matrix) }}
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - name: Checkout repository
@@ -301,7 +315,6 @@ jobs:
         with:
           java-version: ${{ needs.check-publishing.outputs.java-version }}
           distribution: ${{ env.JAVA_DISTRIBUTION }}
-          cache: 'gradle'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -309,16 +322,48 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build and publish selected destination
+      - name: Build and stage platform publications
+        id: stage
         run: |
           set -euo pipefail
-          publish_tasks=()
-          case "$PUBLISH_TARGET" in
-            maven-central)
-              publish_tasks+=(publish)
+          gradle_properties=()
+          case "$BUILD_LANE" in
+            apple)
+              gradle_properties+=(-PpublishMacBuildsOnly=true)
               ;;
+            non-apple)
+              gradle_properties+=(-PpublishNonMacBuildsOnly=true)
+              ;;
+            *)
+              echo "::error::Unsupported build lane: $BUILD_LANE"
+              exit 1
+              ;;
+          esac
+
+          echo "Version: $RELEASE_TAG"
+          echo "Build lane: $BUILD_LANE"
+          echo "Gradle properties: ${gradle_properties[*]}"
+
+          artifact_directory="$RUNNER_TEMP/maven-artifacts"
+          mkdir -p "$artifact_directory"
+          case "$PUBLISH_TARGET" in
             github)
-              publish_tasks+=(publishAllPublicationsToGitHubRepository)
+              CI=false ./gradlew publishAllPublicationsToGitHubRepository \
+                "${gradle_properties[@]}" --no-daemon --parallel
+              while IFS= read -r -d '' repository; do
+                rsync -a "$repository/" "$artifact_directory/"
+              done < <(find . -type d -name maven-repo -not -path './.git/*' -print0)
+              ;;
+            maven-central)
+              CI=false ./gradlew publishToMavenLocal \
+                "${gradle_properties[@]}" --no-daemon --parallel
+              group_path="${GROUP_ID//./\/}"
+              local_repository="$HOME/.m2/repository/$group_path"
+              if [[ ! -d "$local_repository" ]]; then
+                echo "::error::No Maven-local artifacts found for group $GROUP_ID."
+                exit 1
+              fi
+              rsync -a "$local_repository/" "$artifact_directory/$group_path/"
               ;;
             *)
               echo "::error::Unsupported publish target: $PUBLISH_TARGET"
@@ -326,29 +371,59 @@ jobs:
               ;;
           esac
 
-          echo "Version: $RELEASE_TAG"
-          echo "Publish type: $PUBLISH_TYPE"
-          echo "Gradle publishing tasks: ${publish_tasks[*]}"
-          CI=true ./gradlew "${publish_tasks[@]}" --no-daemon --parallel
+          if ! find "$artifact_directory" -type f -name '*.pom' -print -quit | grep -q .; then
+            echo "::error::No Maven POM files were generated for build lane $BUILD_LANE."
+            exit 1
+          fi
         env:
+          BUILD_LANE: ${{ matrix.lane }}
+          GROUP_ID: ${{ needs.check-publishing.outputs.group-id }}
           PUBLISH_TARGET: ${{ needs.check-publishing.outputs.publish-target }}
           VERSION: ${{ env.RELEASE_TAG }}
           TAG: ${{ env.RELEASE_TAG }}
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSWORD }}
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+
+      - name: Upload staged Maven publications
+        uses: actions/upload-artifact@v4
+        with:
+          name: maven-artifacts-${{ matrix.lane }}
+          path: ${{ runner.temp }}/maven-artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-library:
+    name: Merge and publish artifacts
+    needs: [check-publishing, build-platform]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download platform publications
+        uses: actions/download-artifact@v4
+        with:
+          pattern: maven-artifacts-*
+          path: ${{ runner.temp }}/maven-lanes
+
+      - name: Merge platform publications
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/merge-maven-artifacts.py \
+            "$RUNNER_TEMP/maven-lanes" \
+            "$RUNNER_TEMP/maven-artifacts"
 
       - name: Add published artifacts to summary
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os
           from pathlib import Path
           from xml.etree import ElementTree
 
           artifacts = set()
-          for pom in Path(".").rglob("build/publications/*/pom-default.xml"):
+          repository = Path(os.environ["RUNNER_TEMP"]) / "maven-artifacts"
+          for pom in repository.rglob("*.pom"):
               root = ElementTree.parse(pom).getroot()
               ns = {"m": root.tag[1:].split("}")[0]} if root.tag.startswith("{") else {}
               find = (lambda tag: root.findtext(f"m:{tag}", namespaces=ns)) if ns else root.findtext
@@ -363,28 +438,103 @@ jobs:
               print("_No generated POM files found._")
           PY
 
-      - name: Collect Maven artifacts
-        if: ${{ needs.check-publishing.outputs.github-enabled == 'true' }}
+      - name: Publish merged bundle to Maven Central
+        if: ${{ needs.check-publishing.outputs.maven-central-enabled == 'true' }}
         shell: bash
+        env:
+          GPG_KEY: ${{ secrets.GPG_KEY }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          RELEASE_VERSION: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           artifact_directory="$RUNNER_TEMP/maven-artifacts"
-          mkdir -p "$artifact_directory"
+          gpg_home="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$gpg_home"
+          export GNUPGHOME="$gpg_home"
+          printf '%s' "$GPG_KEY" > "$RUNNER_TEMP/signing-key.asc"
+          printf '%s' "$GPG_PASSWORD" > "$RUNNER_TEMP/signing-password"
+          chmod 600 "$RUNNER_TEMP/signing-key.asc" "$RUNNER_TEMP/signing-password"
+          gpg --batch --import "$RUNNER_TEMP/signing-key.asc"
 
-          while IFS= read -r -d '' repository; do
-            echo "Collecting artifacts from $repository"
-            rsync -a \
-              --exclude='*.sha256' \
-              --exclude='*.sha512' \
-              --exclude='*.asc.md5' \
-              --exclude='*.asc.sha1' \
-              "$repository/" "$artifact_directory/"
-          done < <(find . -type d -name maven-repo -not -path './.git/*' -print0)
+          while IFS= read -r -d '' artifact; do
+            case "$artifact" in
+              *.asc|*.md5|*.sha1|*.sha256|*.sha512) continue ;;
+            esac
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase-file "$RUNNER_TEMP/signing-password" \
+              --armor --detach-sign --output "$artifact.asc" "$artifact"
+          done < <(find "$artifact_directory" -type f -path "*/$RELEASE_VERSION/*" -print0)
 
-          if ! find "$artifact_directory" -type f -name '*.pom' -print -quit | grep -q .; then
-            echo "::error::No Maven POM files were generated."
+          while IFS= read -r -d '' artifact; do
+            case "$artifact" in
+              *.asc|*.md5|*.sha1|*.sha256|*.sha512) continue ;;
+            esac
+            openssl dgst -md5 -r "$artifact" | awk '{ print $1 }' > "$artifact.md5"
+            openssl dgst -sha1 -r "$artifact" | awk '{ print $1 }' > "$artifact.sha1"
+          done < <(find "$artifact_directory" -type f -path "*/$RELEASE_VERSION/*" -print0)
+
+          find "$artifact_directory" -type f \( -name '*.sha256' -o -name '*.sha512' -o -name '*.asc.md5' -o -name '*.asc.sha1' \) -delete
+          bundle="$RUNNER_TEMP/$RELEASE_VERSION-maven-central.zip"
+          python3 - "$artifact_directory" "$bundle" "$RELEASE_VERSION" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          source, destination, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          with ZipFile(destination, "w", compression=ZIP_DEFLATED) as bundle:
+              for file in sorted(source.rglob("*")):
+                  if file.is_file() and file.parent.name == version:
+                      bundle.write(file, file.relative_to(source))
+          PY
+
+          if [[ ! -s "$bundle" ]]; then
+            echo "::error::The Maven Central bundle is empty."
             exit 1
           fi
+
+          central_token="$(printf '%s:%s' "$MAVEN_CENTRAL_USERNAME" "$MAVEN_CENTRAL_PASSWORD" | base64 -w0)"
+          deployment_id="$(
+            curl --fail-with-body --silent --show-error --request POST \
+              --header "Authorization: Bearer $central_token" \
+              --form "bundle=@$bundle;type=application/octet-stream" \
+              "https://central.sonatype.com/api/v1/publisher/upload?name=$RELEASE_VERSION&publishingType=AUTOMATIC"
+          )"
+          if [[ -z "$deployment_id" ]]; then
+            echo "::error::Maven Central did not return a deployment ID."
+            exit 1
+          fi
+
+          for attempt in {1..120}; do
+            status="$(
+              curl --fail-with-body --silent --show-error --request POST \
+                --header "Authorization: Bearer $central_token" \
+                "https://central.sonatype.com/api/v1/publisher/status?id=$deployment_id"
+            )"
+            state="$(jq -r '.deploymentState // empty' <<< "$status")"
+            case "$state" in
+              PUBLISHED)
+                echo "Maven Central deployment $deployment_id is published."
+                break
+                ;;
+              FAILED)
+                echo "::error::Maven Central deployment failed: $status"
+                exit 1
+                ;;
+              PENDING|VALIDATING|PUBLISHING)
+                sleep 15
+                ;;
+              *)
+                echo "::error::Unexpected Maven Central deployment state: $status"
+                exit 1
+                ;;
+            esac
+            if [[ "$attempt" == "120" ]]; then
+              echo "::error::Timed out waiting for Maven Central deployment $deployment_id."
+              exit 1
+            fi
+          done
 
       - name: Checkout target repository
         if: ${{ needs.check-publishing.outputs.github-enabled == 'true' }}
@@ -431,13 +581,12 @@ jobs:
               sys.exit(1)
           PY
 
-          # Keep published versioned files immutable; Maven metadata is merged below.
           rsync -a --ignore-existing "$RUNNER_TEMP/maven-artifacts/" "$target_directory/"
 
           python3 - <<'PY'
           import hashlib
-          import os
           import re
+          import os
           from pathlib import Path
           from xml.etree import ElementTree
 
@@ -532,7 +681,6 @@ jobs:
                       element = ElementTree.SubElement(target_versioning, "lastUpdated")
                   element.text = source_last_updated
 
-              target_metadata.parent.mkdir(parents=True, exist_ok=True)
               ElementTree.indent(target_root, space="  ")
               ElementTree.ElementTree(target_root).write(
                   target_metadata,

@@ -66,6 +66,12 @@ dependencies {
     implementation("com.android.kotlin.multiplatform.library:com.android.kotlin.multiplatform.library.gradle.plugin:9.1.0")
 
     api(project(":library:core"))
+
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 mavenPublishing {

@@ -28,6 +28,29 @@ class Targets(
 
     fun isEnabled(target: Target) = targetsList.contains(target)
 
+    internal fun targetsForProject(project: Project): Targets {
+        return targetsForBuild(
+            publishMacBuildsOnly = BuildFileUtil.checkGradleProperty(project, "publishMacBuildsOnly") == true,
+            publishNonMacBuildsOnly = BuildFileUtil.checkGradleProperty(project, "publishNonMacBuildsOnly") == true,
+        )
+    }
+
+    internal fun targetsForBuild(
+        publishMacBuildsOnly: Boolean,
+        publishNonMacBuildsOnly: Boolean,
+    ): Targets {
+
+        if (publishMacBuildsOnly == publishNonMacBuildsOnly)
+            return this
+
+        val selectedTargets = if (publishMacBuildsOnly) {
+            targetsList.filter { it in Target.LIST_APPLE }
+        } else {
+            targetsList.filterNot { it in Target.LIST_APPLE }
+        }
+        return Targets(*selectedTargets.toTypedArray())
+    }
+
     fun setupTargetsLibrary(
         libraryModuleConfig: LibraryModuleConfig,
         //configureAndroid: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
@@ -50,12 +73,13 @@ class Targets(
         //        configureAndroid
         //    )
         val project = libraryModuleConfig.project
-        setupIOSTarget(project, configureIOS, configureIOSTests)
-        setupWindowsTarget(project, configureWindows)
-        setupMacOSTarget(project, configureMacOS)
-        setupLinuxTarget(project, configureLinux)
-        setupWasmLibraryTarget(project, configureWASM)
-        setupJSTarget(project, configureJS)
+        val targets = targetsForProject(project)
+        targets.setupIOSTarget(project, configureIOS, configureIOSTests)
+        targets.setupWindowsTarget(project, configureWindows)
+        targets.setupMacOSTarget(project, configureMacOS)
+        targets.setupLinuxTarget(project, configureLinux)
+        targets.setupWasmLibraryTarget(project, configureWASM)
+        targets.setupJSTarget(project, configureJS)
     }
 
     fun setupTargetsAndroidLibrary(
@@ -64,9 +88,10 @@ class Targets(
         androidTarget: KotlinMultiplatformAndroidLibraryTarget,
         configureAndroid: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
     ) {
+        val targets = targetsForProject(libraryModuleConfig.project)
         val project = libraryModuleConfig.project
         val config = libraryModuleConfig.config
-        setupAndroidLibraryTarget(
+        targets.setupAndroidLibraryTarget(
             androidTarget,
             project,
             config,
@@ -81,9 +106,10 @@ class Targets(
         androidTarget: KotlinMultiplatformAndroidLibraryTarget,
         configureAndroid: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
     ) {
+        val targets = targetsForProject(appModuleConfig.project)
         val project = appModuleConfig.project
         val config = appModuleConfig.config
-        setupAndroidLibraryTarget(
+        targets.setupAndroidLibraryTarget(
             androidTarget,
             project,
             config,
@@ -104,18 +130,19 @@ class Targets(
         configureWASM: (KotlinWasmJsTargetDsl.() -> Unit) = {},
         configureJS: (KotlinJsTargetDsl.() -> Unit) = {},
     ) {
-        if (wasmAppConfig == null && targetsList.contains(Target.WASM)) {
+        val project = appModuleConfig.project
+        val targets = targetsForProject(project)
+        if (wasmAppConfig == null && targets.isEnabled(Target.WASM)) {
             throw IllegalArgumentException("wasmConfig must be provided when Wasm target is enabled")
         }
-        val project = appModuleConfig.project
         //setupAndroidAppTarget(appModuleData.project, appModuleData.config, configureAndroid)
-        setupIOSTarget(project, configureIOS, configureIOSTests)
-        setupWindowsTarget(project, configureWindows)
-        setupMacOSTarget(project, configureMacOS)
-        setupLinuxTarget(project, configureLinux)
+        targets.setupIOSTarget(project, configureIOS, configureIOSTests)
+        targets.setupWindowsTarget(project, configureWindows)
+        targets.setupMacOSTarget(project, configureMacOS)
+        targets.setupLinuxTarget(project, configureLinux)
         if (wasmAppConfig != null)
-            setupWasmAppTarget(project, wasmAppConfig, configureWASM)
-        setupJSTarget(project, configureJS)
+            targets.setupWasmAppTarget(project, wasmAppConfig, configureWASM)
+        targets.setupJSTarget(project, configureJS)
     }
 
     /**
@@ -134,7 +161,7 @@ class Targets(
         androidConfig: AndroidLibraryConfig,
         configure: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
     ) {
-        if (targetsList.contains(Target.ANDROID)) {
+        if (isEnabled(project, Target.ANDROID)) {
 
             project.extensions.configure(KotlinMultiplatformExtension::class.java) {
 
@@ -182,6 +209,10 @@ class Targets(
 //
                 //android {
                 //}
+            }
+        } else {
+            project.extensions.configure(KotlinMultiplatformExtension::class.java) {
+                this.targets.remove(target)
             }
         }
     }
@@ -244,7 +275,7 @@ class Targets(
         configureTests: (KotlinNativeTargetWithSimulatorTests.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.IOS)) {
+            if (isEnabled(project, Target.IOS)) {
                 // iosX64 target removed because Compose Multiplatform 1.11.0 no longer supports Apple x86_64 targets
                 //iosX64 {
                 //    configure()
@@ -277,7 +308,7 @@ class Targets(
         }
 
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.IOS)) {
+            if (isEnabled(project, Target.IOS)) {
                 listOf(
                     iosX64(),
                     iosArm64(),
@@ -324,7 +355,7 @@ class Targets(
         configure: (KotlinJvmTarget.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.JVM)) {
+            if (isEnabled(project, Target.JVM)) {
                 jvm {
                     configure()
                 }
@@ -343,7 +374,7 @@ class Targets(
         configure: (KotlinNativeTargetWithHostTests.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.MACOS)) {
+            if (isEnabled(project, Target.MACOS)) {
                 macosArm64 {
                     configure()
                 }
@@ -362,7 +393,7 @@ class Targets(
         configure: (KotlinNativeTarget.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.LINUX)) {
+            if (isEnabled(project, Target.LINUX)) {
                 linuxX64 {
                     configure()
                 }
@@ -386,7 +417,7 @@ class Targets(
         configure: (KotlinWasmJsTargetDsl.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.WASM)) {
+            if (isEnabled(project, Target.WASM)) {
                 @OptIn(ExperimentalWasmDsl::class)
                 wasmJs {
                     outputModuleName.set(wasmConfig.moduleName)
@@ -417,7 +448,7 @@ class Targets(
         configure: (KotlinWasmJsTargetDsl.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.WASM)) {
+            if (isEnabled(project, Target.WASM)) {
                 @OptIn(ExperimentalWasmDsl::class)
                 wasmJs {
                     nodejs()
@@ -438,7 +469,7 @@ class Targets(
         configure: (KotlinJsTargetDsl.() -> Unit),
     ) {
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-            if (targetsList.contains(Target.JS)) {
+            if (isEnabled(project, Target.JS)) {
                 js {
                     configure()
                 }
@@ -448,4 +479,7 @@ class Targets(
             }
         }
     }
+
+    private fun isEnabled(project: Project, target: Target) =
+        targetsForProject(project).isEnabled(target)
 }
