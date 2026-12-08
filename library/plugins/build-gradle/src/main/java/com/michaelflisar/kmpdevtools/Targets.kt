@@ -161,57 +161,22 @@ class Targets(
         androidConfig: AndroidLibraryConfig,
         configure: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
     ) {
-        if (isEnabled(project, Target.ANDROID)) {
+        project.extensions.configure(KotlinMultiplatformExtension::class.java) {
+            with(target) {
+                namespace = androidConfig.namespace
+                compileSdk = androidConfig.compileSdk.get().toInt()
+                minSdk = androidConfig.minSdk.get().toInt()
 
-            project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-
-                with(target) {
-                    namespace = androidConfig.namespace
-                    compileSdk = androidConfig.compileSdk.get().toInt()
-                    minSdk = androidConfig.minSdk.get().toInt()
-
-                    compilerOptions {
-                        jvmTarget.set(JvmTarget.fromTarget(config.javaVersion))
-                    }
-
-                    androidResources { enable = androidConfig.enableAndroidResources }
-
-                    configure()
+                compilerOptions {
+                    jvmTarget.set(JvmTarget.fromTarget(config.javaVersion))
                 }
 
-                // possible extension classes:
-                // com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension
-                // com.android.build.api.dsl.LibraryExtension
-                // org.jetbrains.compose.android.AndroidExtension
+                androidResources { enable = androidConfig.enableAndroidResources }
 
-                //project.extensions.configure(KotlinMultiplatformExtension::class.java) {
-                //    val android = project.extensions.getByType(com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryExtension::class.java)
-                //    with(android)
-                //    {
-                //        compileSdk = androidConfig.compileSdk.get().toInt()
-                //        minSdk = androidConfig.minSdk.get().toInt()
-//
-                //        compilerOptions {
-                //            jvmTarget.set(JvmTarget.fromTarget(config.javaVersion))
-                //        }
-//
-                //        androidResources { enable = androidConfig.enableAndroidResources }
-//
-                //        configure()
-                //    }
-                //}
-
-                //if (isKotlinAndroidPluginApplied(project)) {
-                //    project.extensions.configure<CommonExtension>("android") {
-//
-                //    }
-                //}
-//
-                //android {
-                //}
+                configure()
             }
-        } else {
-            project.extensions.configure(KotlinMultiplatformExtension::class.java) {
+
+            if (!isEnabled(project, Target.ANDROID)) {
                 this.targets.remove(target)
             }
         }
