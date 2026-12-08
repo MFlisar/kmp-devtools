@@ -161,6 +161,7 @@ class Targets(
         androidConfig: AndroidLibraryConfig,
         configure: (KotlinMultiplatformAndroidLibraryTarget.() -> Unit) = {},
     ) {
+        // Keep the Android target registered; removing it leaves its publication detached from KMP metadata.
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
             with(target) {
                 namespace = androidConfig.namespace
@@ -174,10 +175,6 @@ class Targets(
                 androidResources { enable = androidConfig.enableAndroidResources }
 
                 configure()
-            }
-
-            if (!isEnabled(project, Target.ANDROID)) {
-                this.targets.remove(target)
             }
         }
     }

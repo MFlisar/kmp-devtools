@@ -20,14 +20,14 @@ class TargetsTest {
     }
 
     @Test
-    fun publishMacBuildKeepsOnlyConfiguredAppleTargets() {
-        assertEquals(
-            Target.LIST_APPLE,
-            targets.targetsForBuild(
-                publishMacBuildsOnly = true,
-                publishNonMacBuildsOnly = false,
-            ).targetsList,
-        )
+    fun publishMacBuildKeepsOnlyAppleTargetsInBuildSelection() {
+        val selectedTargets = targets.targetsForBuild(
+            publishMacBuildsOnly = true,
+            publishNonMacBuildsOnly = false,
+        ).targetsList
+
+        assertEquals(Target.LIST_APPLE, selectedTargets)
+        assertEquals(false, Target.ANDROID in selectedTargets)
     }
 
     @Test

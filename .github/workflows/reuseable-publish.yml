@@ -327,9 +327,19 @@ jobs:
         run: |
           set -euo pipefail
           gradle_properties=()
+          publish_task_exclusions=()
           case "$BUILD_LANE" in
             apple)
               gradle_properties+=(-PpublishMacBuildsOnly=true)
+              # Keep the Android target in the KMP publication model, but don't publish it in the Apple lane.
+              case "$PUBLISH_TARGET" in
+                github)
+                  publish_task_exclusions+=(-x publishAndroidPublicationToGitHubRepository)
+                  ;;
+                maven-central)
+                  publish_task_exclusions+=(-x publishAndroidPublicationToMavenLocal)
+                  ;;
+              esac
               ;;
             non-apple)
               gradle_properties+=(-PpublishNonMacBuildsOnly=true)
@@ -343,20 +353,21 @@ jobs:
           echo "Version: $RELEASE_TAG"
           echo "Build lane: $BUILD_LANE"
           echo "Gradle properties: ${gradle_properties[*]}"
+          echo "Excluded publish tasks: ${publish_task_exclusions[*]}"
 
           artifact_directory="$RUNNER_TEMP/maven-artifacts"
           mkdir -p "$artifact_directory"
           case "$PUBLISH_TARGET" in
             github)
               CI=false ./gradlew publishAllPublicationsToGitHubRepository \
-                "${gradle_properties[@]}" --no-daemon --parallel
+                "${gradle_properties[@]}" "${publish_task_exclusions[@]}" --no-daemon --parallel
               while IFS= read -r -d '' repository; do
                 rsync -a "$repository/" "$artifact_directory/"
               done < <(find . -type d -name maven-repo -not -path './.git/*' -print0)
               ;;
             maven-central)
               CI=false ./gradlew publishToMavenLocal \
-                "${gradle_properties[@]}" --no-daemon --parallel
+                "${gradle_properties[@]}" "${publish_task_exclusions[@]}" --no-daemon --parallel
               group_path="${GROUP_ID//./\/}"
               local_repository="$HOME/.m2/repository/$group_path"
               if [[ ! -d "$local_repository" ]]; then
