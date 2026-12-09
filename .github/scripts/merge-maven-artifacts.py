@@ -141,6 +141,44 @@ def is_checksum(path):
     return any(path.name.endswith(suffix) for suffix in CHECKSUM_SUFFIXES)
 
 
+def add_apple_javadoc_archives(lane_directories, output_directory):
+    output_root = output_directory.resolve()
+    copied_archives = 0
+    for lane_directory in lane_directories:
+        if lane_directory.name.rsplit("-", maxsplit=1)[-1] != "apple":
+            continue
+
+        for source_metadata in sorted(lane_directory.rglob("*.module")):
+            relative_path = source_metadata.relative_to(lane_directory)
+            target_metadata = output_directory / relative_path
+            metadata = json.loads(source_metadata.read_text(encoding="utf-8"))
+            component_url = metadata.get("component", {}).get("url")
+            if not component_url:
+                continue
+
+            shared_metadata = (target_metadata.parent / component_url).resolve()
+            try:
+                shared_metadata.relative_to(output_root)
+            except ValueError as error:
+                raise ValueError(
+                    f"Shared module metadata is outside the merged repository: {shared_metadata}"
+                ) from error
+
+            shared_javadoc = shared_metadata.with_name(f"{shared_metadata.stem}-javadoc.jar")
+            target_javadoc = target_metadata.with_name(f"{target_metadata.stem}-javadoc.jar")
+            if target_javadoc.exists():
+                continue
+            if not shared_javadoc.is_file():
+                raise FileNotFoundError(
+                    f"Shared Javadoc archive not found for Apple publication: {shared_javadoc}"
+                )
+            shutil.copy2(shared_javadoc, target_javadoc)
+            copied_archives += 1
+
+    if copied_archives:
+        print(f"Reused shared Dokka Javadoc for {copied_archives} Apple publication(s).")
+
+
 def merge_lane_artifacts(lanes_directory, output_directory):
     lane_directories = sorted(path for path in lanes_directory.iterdir() if path.is_dir())
     if not lane_directories:
@@ -172,6 +210,8 @@ def merge_lane_artifacts(lanes_directory, output_directory):
     for checksum in output_directory.rglob("*"):
         if checksum.is_file() and is_checksum(checksum):
             checksum.unlink()
+
+    add_apple_javadoc_archives(lane_directories, output_directory)
 
     for artifact in (path for path in output_directory.rglob("*") if path.is_file()):
         if artifact.name.endswith(".asc"):

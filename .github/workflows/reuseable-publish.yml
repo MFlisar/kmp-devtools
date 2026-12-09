@@ -11,6 +11,7 @@
 # - writes a job summary with the last release, the new version, the target and the published artifacts
 # - builds Apple and non-Apple targets on their supported runners in parallel
 # - assigns each Maven publication to one lane and generates Dokka only on the non-Apple lane
+#   (the merge reuses that Javadoc for Apple publications)
 # - merges the generated publications before publishing once
 # - Maven Central requires GPG_KEY, GPG_PASSWORD, MAVEN_CENTRAL_USERNAME and
 #   MAVEN_CENTRAL_PASSWORD; GitHub publishing requires TARGET_REPOSITORY_TOKEN
