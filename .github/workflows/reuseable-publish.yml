@@ -326,23 +326,11 @@ jobs:
         id: stage
         run: |
           set -euo pipefail
-          gradle_properties=()
           publish_task_exclusions=()
           case "$BUILD_LANE" in
             apple)
-              gradle_properties+=(-PpublishMacBuildsOnly=true)
-              # Keep the Android target in the KMP publication model, but don't publish it in the Apple lane.
-              case "$PUBLISH_TARGET" in
-                github)
-                  publish_task_exclusions+=(-x publishAndroidPublicationToGitHubRepository)
-                  ;;
-                maven-central)
-                  publish_task_exclusions+=(-x publishAndroidPublicationToMavenLocal)
-                  ;;
-              esac
               ;;
             non-apple)
-              gradle_properties+=(-PpublishNonMacBuildsOnly=true)
               ;;
             *)
               echo "::error::Unsupported build lane: $BUILD_LANE"
@@ -352,22 +340,52 @@ jobs:
 
           echo "Version: $RELEASE_TAG"
           echo "Build lane: $BUILD_LANE"
-          echo "Gradle properties: ${gradle_properties[*]}"
-          echo "Excluded publish tasks: ${publish_task_exclusions[*]}"
+
+          # Keep the complete KMP target/source-set model, and prune only execution tasks from the other lane.
+          exclude_other_lane_tasks() {
+            local task_graph
+            task_graph="$(CI=false ./gradlew "$1" \
+              --dry-run --no-daemon --parallel --console=plain)"
+            printf '%s\n' "$task_graph"
+            while IFS= read -r task_path; do
+              task_name="${task_path##*:}"
+              case "$BUILD_LANE:$task_name" in
+                apple:*Android*|apple:*android*|apple:*Jvm*|apple:*jvm*|apple:*Linux*|apple:*linux*|apple:*Wasm*|apple:*wasm*|apple:*Js*|apple:*js*|non-apple:*Ios*|non-apple:*ios*|non-apple:*Macos*|non-apple:*macos*)
+                  publish_task_exclusions+=(-x "$task_path")
+                  ;;
+              esac
+            done < <(
+              printf '%s\n' "$task_graph" |
+                sed -nE 's/^> Task (:[^[:space:]]+) SKIPPED$/\1/p; s/^(:[^[:space:]]+) SKIPPED$/\1/p' |
+                sort -u
+            )
+          }
+
+          run_publish_task() {
+            if [[ ${#publish_task_exclusions[@]} -gt 0 ]]; then
+              CI=false ./gradlew "$1" "${publish_task_exclusions[@]}" --no-daemon --parallel
+            else
+              CI=false ./gradlew "$1" --no-daemon --parallel
+            fi
+          }
 
           artifact_directory="$RUNNER_TEMP/maven-artifacts"
           mkdir -p "$artifact_directory"
           case "$PUBLISH_TARGET" in
             github)
-              CI=false ./gradlew publishAllPublicationsToGitHubRepository \
-                "${gradle_properties[@]}" "${publish_task_exclusions[@]}" --no-daemon --parallel
+              publish_task=publishAllPublicationsToGitHubRepository
+              exclude_other_lane_tasks "$publish_task"
+              echo "Excluded other-lane tasks: ${publish_task_exclusions[*]-}"
+              run_publish_task "$publish_task"
               while IFS= read -r -d '' repository; do
                 rsync -a "$repository/" "$artifact_directory/"
               done < <(find . -type d -name maven-repo -not -path './.git/*' -print0)
               ;;
             maven-central)
-              CI=false ./gradlew publishToMavenLocal \
-                "${gradle_properties[@]}" "${publish_task_exclusions[@]}" --no-daemon --parallel
+              publish_task=publishToMavenLocal
+              exclude_other_lane_tasks "$publish_task"
+              echo "Excluded other-lane tasks: ${publish_task_exclusions[*]-}"
+              run_publish_task "$publish_task"
               group_path="${GROUP_ID//./\/}"
               local_repository="$HOME/.m2/repository/$group_path"
               if [[ ! -d "$local_repository" ]]; then

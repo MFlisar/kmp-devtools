@@ -145,7 +145,7 @@ fun setupDependencies(
 ) {
     setupDependencies(
         config = module.config,
-        buildTargets = buildTargets.targetsForProject(module.project),
+        buildTargets = buildTargets,
         sourceSets = sourceSets,
         block = block
     )
@@ -159,7 +159,7 @@ fun setupDependencies(
 ) {
     setupDependencies(
         config = module.config,
-        buildTargets = buildTargets.targetsForProject(module.project),
+        buildTargets = buildTargets,
         sourceSets = sourceSets,
         block = block
     )
