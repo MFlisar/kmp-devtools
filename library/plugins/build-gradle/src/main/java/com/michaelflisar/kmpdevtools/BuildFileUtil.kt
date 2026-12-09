@@ -43,14 +43,13 @@ object BuildFileUtil {
      * The destination is `publish.release-target` or `publish.test-target`, depending on [publishType]
      * (defaults to the `PUBLISH_TYPE` environment variable, or `release` if unset).
      * [targetOverride] (defaults to the `PUBLISH_TARGET` environment variable, `auto` = no override) replaces it.
+     * With the default Kotlin Multiplatform platform, `-PpublishDokkaJavadoc=false` omits Javadoc artifacts for
+     * lanes that do not generate the shared documentation.
      * Maven Central publishing keeps MD5/SHA-1 checksums and omits redundant SHA-256/SHA-512 and signature checksums.
      */
     fun setupMavenPublish(
         libraryModuleConfig: LibraryModuleConfig.Library,
-        platform: Platform = KotlinMultiplatform(
-            javadocJar = JavadocJar.Dokka("dokkaGenerateHtml"),
-            sourcesJar = SourcesJar.Sources()
-        ),
+        platform: Platform? = null,
         autoReleaseOnMavenCentral: (version: String) -> Boolean = { true },
         sign: Boolean = System.getenv("CI")?.toBoolean() == true,
         version: String = System.getenv("TAG") ?: System.getenv("VERSION") ?: "LOCAL-SNAPSHOT",
@@ -68,10 +67,19 @@ object BuildFileUtil {
             }
         }
         val groupId = publish.groupId
+        val publishingPlatform = platform ?: KotlinMultiplatform(
+            javadocJar = if (checkGradleProperty(libraryModuleConfig.project, "publishDokkaJavadoc") == false) {
+                JavadocJar.None()
+            } else {
+                // Use the task with the output directory so Vanniktech can package its HTML into the Javadoc JAR.
+                JavadocJar.Dokka("dokkaGeneratePublicationHtml")
+            },
+            sourcesJar = SourcesJar.Sources()
+        )
 
         configurePublish(
             libraryModuleConfig = libraryModuleConfig,
-            platform = platform,
+            platform = publishingPlatform,
             version = version,
             groupId = groupId,
         ) {

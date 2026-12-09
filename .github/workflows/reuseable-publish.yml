@@ -10,6 +10,7 @@
 # - after publishing creates the tag + GitHub release (test = pre-release) with a sorted commit list
 # - writes a job summary with the last release, the new version, the target and the published artifacts
 # - builds Apple and non-Apple targets on their supported runners in parallel
+# - assigns each Maven publication to one lane and generates Dokka only on the non-Apple lane
 # - merges the generated publications before publishing once
 # - Maven Central requires GPG_KEY, GPG_PASSWORD, MAVEN_CENTRAL_USERNAME and
 #   MAVEN_CENTRAL_PASSWORD; GitHub publishing requires TARGET_REPOSITORY_TOKEN
@@ -327,6 +328,7 @@ jobs:
         run: |
           set -euo pipefail
           publish_task_exclusions=()
+          gradle_properties=()
           case "$BUILD_LANE" in
             apple)
               ;;
@@ -341,17 +343,37 @@ jobs:
           echo "Version: $RELEASE_TAG"
           echo "Build lane: $BUILD_LANE"
 
-          # Exclude only the other lane's publication roots; Gradle prunes exclusive dependencies but keeps shared ones.
+          if [[ "$BUILD_LANE" == "apple" && "$HAS_NON_APPLE_LANE" == "true" ]]; then
+            gradle_properties+=(-PpublishDokkaJavadoc=false)
+          fi
+
+          # The non-Apple lane owns shared publications and Dokka; Apple owns only Apple-target publications.
+          is_apple_publication_task() {
+            case "$1" in
+              *Ios*PublicationTo*|*Macos*PublicationTo*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
           exclude_other_lane_publication_tasks() {
             local task_graph
             task_graph="$(CI=false ./gradlew "$1" \
-              --dry-run --no-daemon --parallel --console=plain)"
+              "${gradle_properties[@]}" --dry-run --no-daemon --parallel --console=plain)"
             printf '%s\n' "$task_graph"
             while IFS= read -r task_path; do
               task_name="${task_path##*:}"
-              case "$BUILD_LANE:$task_name" in
-                apple:*AndroidPublicationTo*|apple:*JvmPublicationTo*|apple:*Linux*PublicationTo*|apple:*WasmJsPublicationTo*|apple:*JsPublicationTo*|non-apple:*Ios*PublicationTo*|non-apple:*Macos*PublicationTo*)
-                  publish_task_exclusions+=(-x "$task_path")
+              [[ "$task_name" == *PublicationTo* ]] || continue
+
+              case "$BUILD_LANE:$HAS_APPLE_LANE:$HAS_NON_APPLE_LANE" in
+                apple:true:true)
+                  if ! is_apple_publication_task "$task_name"; then
+                    publish_task_exclusions+=(-x "$task_path")
+                  fi
+                  ;;
+                non-apple:true:true)
+                  if is_apple_publication_task "$task_name"; then
+                    publish_task_exclusions+=(-x "$task_path")
+                  fi
                   ;;
               esac
             done < <(
@@ -362,11 +384,7 @@ jobs:
           }
 
           run_publish_task() {
-            if [[ ${#publish_task_exclusions[@]} -gt 0 ]]; then
-              CI=false ./gradlew "$1" "${publish_task_exclusions[@]}" --no-daemon --parallel
-            else
-              CI=false ./gradlew "$1" --no-daemon --parallel
-            fi
+            CI=false ./gradlew "$1" "${gradle_properties[@]}" "${publish_task_exclusions[@]}" --no-daemon --parallel
           }
 
           artifact_directory="$RUNNER_TEMP/maven-artifacts"
@@ -406,6 +424,8 @@ jobs:
           fi
         env:
           BUILD_LANE: ${{ matrix.lane }}
+          HAS_APPLE_LANE: ${{ contains(needs.check-publishing.outputs.build-matrix, '"lane":"apple"') }}
+          HAS_NON_APPLE_LANE: ${{ contains(needs.check-publishing.outputs.build-matrix, '"lane":"non-apple"') }}
           GROUP_ID: ${{ needs.check-publishing.outputs.group-id }}
           PUBLISH_TARGET: ${{ needs.check-publishing.outputs.publish-target }}
           VERSION: ${{ env.RELEASE_TAG }}
@@ -428,6 +448,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Checkout reusable workflow source
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .workflow-source
+
       - name: Download platform publications
         uses: actions/download-artifact@v4
         with:
@@ -437,7 +464,7 @@ jobs:
       - name: Merge platform publications
         run: |
           set -euo pipefail
-          python3 .github/scripts/merge-maven-artifacts.py \
+          python3 .workflow-source/.github/scripts/merge-maven-artifacts.py \
             "$RUNNER_TEMP/maven-lanes" \
             "$RUNNER_TEMP/maven-artifacts"
 

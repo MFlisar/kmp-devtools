@@ -78,7 +78,7 @@ mavenPublishing {
 
     configure(
         GradlePlugin(
-            javadocJar = JavadocJar.Dokka("dokkaGenerateHtml"),
+            javadocJar = JavadocJar.Dokka("dokkaGeneratePublicationHtml"),
             sourcesJar = SourcesJar.Sources()
         )
     )
