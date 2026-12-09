@@ -341,8 +341,8 @@ jobs:
           echo "Version: $RELEASE_TAG"
           echo "Build lane: $BUILD_LANE"
 
-          # Keep the complete KMP target/source-set model, and prune only execution tasks from the other lane.
-          exclude_other_lane_tasks() {
+          # Exclude only the other lane's publication roots; Gradle prunes exclusive dependencies but keeps shared ones.
+          exclude_other_lane_publication_tasks() {
             local task_graph
             task_graph="$(CI=false ./gradlew "$1" \
               --dry-run --no-daemon --parallel --console=plain)"
@@ -350,7 +350,7 @@ jobs:
             while IFS= read -r task_path; do
               task_name="${task_path##*:}"
               case "$BUILD_LANE:$task_name" in
-                apple:*Android*|apple:*android*|apple:*Jvm*|apple:*jvm*|apple:*Linux*|apple:*linux*|apple:*Wasm*|apple:*wasm*|apple:*Js*|apple:*js*|non-apple:*Ios*|non-apple:*ios*|non-apple:*Macos*|non-apple:*macos*)
+                apple:*AndroidPublicationTo*|apple:*JvmPublicationTo*|apple:*Linux*PublicationTo*|apple:*WasmJsPublicationTo*|apple:*JsPublicationTo*|non-apple:*Ios*PublicationTo*|non-apple:*Macos*PublicationTo*)
                   publish_task_exclusions+=(-x "$task_path")
                   ;;
               esac
@@ -374,8 +374,8 @@ jobs:
           case "$PUBLISH_TARGET" in
             github)
               publish_task=publishAllPublicationsToGitHubRepository
-              exclude_other_lane_tasks "$publish_task"
-              echo "Excluded other-lane tasks: ${publish_task_exclusions[*]-}"
+              exclude_other_lane_publication_tasks "$publish_task"
+              echo "Excluded other-lane publication tasks: ${publish_task_exclusions[*]-}"
               run_publish_task "$publish_task"
               while IFS= read -r -d '' repository; do
                 rsync -a "$repository/" "$artifact_directory/"
@@ -383,8 +383,8 @@ jobs:
               ;;
             maven-central)
               publish_task=publishToMavenLocal
-              exclude_other_lane_tasks "$publish_task"
-              echo "Excluded other-lane tasks: ${publish_task_exclusions[*]-}"
+              exclude_other_lane_publication_tasks "$publish_task"
+              echo "Excluded other-lane publication tasks: ${publish_task_exclusions[*]-}"
               run_publish_task "$publish_task"
               group_path="${GROUP_ID//./\/}"
               local_repository="$HOME/.m2/repository/$group_path"
