@@ -138,7 +138,7 @@ class Targets(
         project.extensions.configure(KotlinMultiplatformExtension::class.java) {
             with(target) {
                 namespace = androidConfig.namespace
-                compileSdk = androidConfig.compileSdk.get().toInt()
+                configureCompileSdk(androidConfig.compileSdk.get())
                 minSdk = androidConfig.minSdk.get().toInt()
 
                 compilerOptions {

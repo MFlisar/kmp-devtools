@@ -189,3 +189,5 @@ Die Datei enthält die projektweiten Angaben für Publishing, Module und die Dok
 | `settings` | Optionale Einstellungen; `log-dependencies` ist standardmäßig `false`. |
 
 Die obersten Abschnitte `publish`, `config`, `apps`, `project`, `modules` und `documentation` sind erforderlich. `publish.github` wird benötigt, wenn `release-target` oder `test-target` `github` ist. Das frühere Feld `publish.target` wird nicht mehr unterstützt. Bei Modulen sind `plugin` und `internal` optionale Flags; bei `documentation` ist `main-screenshot-path` optional.
+
+Android-`compileSdk`-Werte in Versionskatalogen werden als API-Level (`"37"`) oder mit Minor-API-Level (`"37.1"`) angegeben. Der zweite Teil wird als `minorApiLevel` an das Android-Gradle-Plugin weitergegeben.

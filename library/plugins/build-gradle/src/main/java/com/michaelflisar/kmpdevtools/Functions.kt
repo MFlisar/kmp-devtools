@@ -229,7 +229,7 @@ fun LibraryExtension.setupAndroid(
     val config = libraryModuleConfig.config
 
     namespace = androidConfig.namespace
-    compileSdk = androidConfig.compileSdk.get().toInt()
+    configureCompileSdk(androidConfig.compileSdk.get())
 
     buildFeatures {
         this.compose = compose

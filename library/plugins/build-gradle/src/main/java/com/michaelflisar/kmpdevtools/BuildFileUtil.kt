@@ -189,7 +189,7 @@ object BuildFileUtil {
 
             namespace = libraryModuleConfig.namespace()
 
-            this.compileSdk = androidConfig.compileSdk.get().toInt()
+            configureCompileSdk(androidConfig.compileSdk.get())
 
             buildFeatures {
                 this.buildConfig = buildConfig
@@ -219,7 +219,7 @@ object BuildFileUtil {
 
             namespace = appModuleConfig.app.namespace
 
-            this.compileSdk = androidAppConfig.compileSdk.get().toInt()
+            configureCompileSdk(androidAppConfig.compileSdk.get())
 
             buildFeatures {
                 resValues = true // needed for app name as string resource
