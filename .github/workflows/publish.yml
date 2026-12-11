@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           last_release="$(
-            gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' |
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '.[] | select(.draft == false) | .tag_name' |
               python3 -c '
           import os, re, sys
           pattern = re.compile(os.environ["RELEASE_TAG_REGEX"])
