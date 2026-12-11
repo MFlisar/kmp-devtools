@@ -13,6 +13,9 @@ internal data class PlayPublishingSettings(
     val track: String,
     val language: String,
     val credentialsPath: String,
+    val contact: String,
+    val contactPhone: String,
+    val contactWebsite: String,
     val releaseStoreFile: String?,
     val releaseStorePassword: String?,
     val releaseKeyAlias: String?,
@@ -47,6 +50,10 @@ internal data class PlayPublishingSettings(
                 properties.getProperty(name)?.trim()?.takeIf(String::isNotEmpty)
                     ?: throw GradleException("Missing '$name' in ${file.path}")
 
+            fun requiredAllowEmpty(name: String): String =
+                properties.getProperty(name)?.trim()
+                    ?: throw GradleException("Missing '$name' in ${file.path}")
+
             fun boolean(name: String): Boolean =
                 required(name).toBooleanStrictOrNull()
                     ?: throw GradleException("'$name' must be true or false in ${file.path}")
@@ -55,14 +62,17 @@ internal data class PlayPublishingSettings(
                 properties.getProperty(name)?.trim()?.takeIf(String::isNotEmpty)
 
             return PlayPublishingSettings(
-                publishApp = boolean("android.actions.publishApp"),
+                publishApp = boolean("android.actions.publishAppBundle"),
                 publishListing = boolean("android.actions.publishListing"),
-                iosEnabled = boolean("ios.enabled"),
-                androidProjectPath = required("android.projectPath"),
-                metadataPath = required("android.metadataPath"),
-                track = required("android.track"),
+                iosEnabled = boolean("ios.actions.publish"),
+                androidProjectPath = required("android.project.path"),
+                metadataPath = required("android.project.metadataPath"),
+                track = required("android.play.track"),
                 language = required("android.play.language"),
                 credentialsPath = required("android.play.credentialsPath"),
+                contact = required("android.play.contact.mail"),
+                contactPhone = requiredAllowEmpty("android.play.contact.phone"),
+                contactWebsite = required("android.play.contact.website"),
                 releaseStoreFile = optional("android.release.keystoreFile"),
                 releaseStorePassword = optional("android.release.keystorePassword"),
                 releaseKeyAlias = optional("android.release.keyAlias"),

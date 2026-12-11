@@ -27,6 +27,9 @@ class PlayPublishingSettingsTest {
         assertEquals("internal", settings.track)
         assertEquals("en-US", settings.language)
         assertEquals("keys/play.json", settings.credentialsPath)
+        assertEquals("contact@example.com", settings.contact)
+        assertEquals("", settings.contactPhone)
+        assertEquals("https://example.com", settings.contactWebsite)
         assertEquals("keys/upload.jks", settings.releaseStoreFile)
         assertEquals("store-placeholder", settings.releaseStorePassword)
         assertEquals("upload", settings.releaseKeyAlias)
@@ -49,6 +52,32 @@ class PlayPublishingSettingsTest {
         assertNull(settings.releaseStorePassword)
         assertNull(settings.releaseKeyAlias)
         assertNull(settings.releaseKeyPassword)
+    }
+
+    @Test
+    fun requiresCurrentConfigurationKeys() {
+        val legacyKeys = mapOf(
+            "android.actions.publishAppBundle" to "android.actions.publishApp",
+            "android.project.path" to "android.projectPath",
+            "android.project.metadataPath" to "android.metadataPath",
+            "android.play.track" to "android.track",
+            "ios.actions.publish" to "ios.enabled",
+        )
+
+        legacyKeys.forEach { (key, legacyKey) ->
+            val values = properties().apply {
+                remove(key)
+                setProperty(legacyKey, "legacy-value")
+            }
+            val exception = assertFailsWith<GradleException> {
+                PlayPublishingSettings.from(values, File("publish/config.properties"))
+            }
+
+            assertEquals(
+                "Missing '$key' in ${File("publish/config.properties").path}",
+                exception.message
+            )
+        }
     }
 
     @Test
@@ -78,7 +107,7 @@ class PlayPublishingSettingsTest {
     @Test
     fun rejectsInvalidBooleanSettings() {
         val values = properties().apply {
-            setProperty("android.actions.publishApp", "sometimes")
+            setProperty("android.actions.publishAppBundle", "sometimes")
         }
 
         val exception = assertFailsWith<GradleException> {
@@ -86,7 +115,7 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "'android.actions.publishApp' must be true or false in ${File("publish/config.properties").path}",
+            "'android.actions.publishAppBundle' must be true or false in ${File("publish/config.properties").path}",
             exception.message
         )
     }
@@ -132,19 +161,61 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "Missing 'android.actions.publishApp' in ${File("publish/config.properties").path}",
+            "Missing 'android.actions.publishAppBundle' in ${File("publish/config.properties").path}",
             exception.message
         )
     }
 
+    @Test
+    fun requiresAllPlayContactSettings() {
+        val requiredContactSettings = listOf(
+            "android.play.contact.mail",
+            "android.play.contact.phone",
+            "android.play.contact.website",
+        )
+
+        requiredContactSettings.forEach { key ->
+            val values = properties().apply { remove(key) }
+            val exception = assertFailsWith<GradleException> {
+                PlayPublishingSettings.from(values, File("publish/config.properties"))
+            }
+
+            assertEquals(
+                "Missing '$key' in ${File("publish/config.properties").path}",
+                exception.message
+            )
+        }
+    }
+
+    @Test
+    fun rejectsBlankContactMailAndWebsite() {
+        listOf(
+            "android.play.contact.mail",
+            "android.play.contact.website",
+        ).forEach { key ->
+            val values = properties().apply { setProperty(key, "  ") }
+            val exception = assertFailsWith<GradleException> {
+                PlayPublishingSettings.from(values, File("publish/config.properties"))
+            }
+
+            assertEquals(
+                "Missing '$key' in ${File("publish/config.properties").path}",
+                exception.message
+            )
+        }
+    }
+
     private fun properties() = Properties().apply {
-        setProperty("android.actions.publishApp", "true")
+        setProperty("android.actions.publishAppBundle", "true")
         setProperty("android.actions.publishListing", "true")
-        setProperty("ios.enabled", "false")
-        setProperty("android.projectPath", "app/android")
-        setProperty("android.metadataPath", "src/main/play")
-        setProperty("android.track", "internal")
+        setProperty("ios.actions.publish", "false")
+        setProperty("android.project.path", "app/android")
+        setProperty("android.project.metadataPath", "src/main/play")
+        setProperty("android.play.track", "internal")
         setProperty("android.play.language", "en-US")
         setProperty("android.play.credentialsPath", "keys/play.json")
+        setProperty("android.play.contact.mail", "contact@example.com")
+        setProperty("android.play.contact.phone", "")
+        setProperty("android.play.contact.website", "https://example.com")
     }
 }

@@ -55,7 +55,9 @@ internal object PlayPublishingPlugin {
         if (!stagedPlayMetadataDirectory.toPath().startsWith(androidProjectDirectory.toPath()) ||
             stagedPlayMetadataDirectory == androidProjectDirectory
         ) {
-            throw GradleException("'android.metadataPath' must point to a subdirectory of 'android.projectPath'.")
+            throw GradleException(
+                "'android.project.metadataPath' must point to a subdirectory of 'android.project.path'."
+            )
         }
 
         val publisherKey = publishDirectory.resolve(settings.credentialsPath).canonicalFile
@@ -86,6 +88,9 @@ internal object PlayPublishingPlugin {
             publishDirectoryPath.set(publishDirectory.absolutePath)
             language.set(settings.language)
             track.set(settings.track)
+            contactEmail.set(settings.contact)
+            contactPhone.set(settings.contactPhone)
+            contactWebsite.set(settings.contactWebsite)
             requiredFilePaths.set(requiredPlayPublishingFiles.map(File::getAbsolutePath))
             minimumImageCountsByDirectory.set(minimumPlayPublishingImageCountsByDirectory)
             sourceFiles.from(
@@ -130,7 +135,9 @@ internal object PlayPublishingPlugin {
         val settings = fileSettings.withOverrides(extension.overrides())
         val androidProjectDirectory = project.rootProject.file(settings.androidProjectPath).canonicalFile
         if (!androidProjectDirectory.isDirectory) {
-            throw GradleException("'android.projectPath' must point to an existing Android application project.")
+            throw GradleException(
+                "'android.project.path' must point to an existing Android application project."
+            )
         }
         return settings.takeIf { androidProjectDirectory == project.projectDir.canonicalFile }
     }
@@ -142,9 +149,9 @@ internal object PlayPublishingPlugin {
         val properties = Properties().apply {
             configFile.inputStream().use(::load)
         }
-        val androidProjectPath = properties.getProperty("android.projectPath")?.trim()
+        val androidProjectPath = properties.getProperty("android.project.path")?.trim()
             ?.takeIf(String::isNotEmpty)
-            ?: throw GradleException("Missing 'android.projectPath' in ${configFile.path}")
+            ?: throw GradleException("Missing 'android.project.path' in ${configFile.path}")
         return project.rootProject.file(androidProjectPath).canonicalFile ==
             project.projectDir.canonicalFile
     }

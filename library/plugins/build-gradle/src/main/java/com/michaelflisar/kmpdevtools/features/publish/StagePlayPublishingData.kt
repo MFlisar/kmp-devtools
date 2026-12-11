@@ -49,6 +49,15 @@ abstract class StagePlayPublishingData : DefaultTask() {
     @get:Input
     abstract val track: Property<String>
 
+    @get:Input
+    abstract val contactEmail: Property<String>
+
+    @get:Input
+    abstract val contactPhone: Property<String>
+
+    @get:Input
+    abstract val contactWebsite: Property<String>
+
     @TaskAction
     fun stage() {
         if (iosEnabled.get()) {
@@ -114,6 +123,11 @@ abstract class StagePlayPublishingData : DefaultTask() {
             }
             into(destinationDirectory.get().asFile)
         }
+
+        val destination = destinationDirectory.get().asFile
+        destination.resolve("contact-email.txt").writeText(contactEmail.get())
+        destination.resolve("contact-phone.txt").writeText(contactPhone.get())
+        destination.resolve("contact-website.txt").writeText(contactWebsite.get())
     }
 }
 

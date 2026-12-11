@@ -16,7 +16,7 @@ Gradle-Tools für KMP-Projekte. Die Build- und Settings-Plugins lesen ihre gemei
 
 Das separate Publish-Plugin (`io.github.mflisar.kmpdevtools.publish`) konfiguriert für das
 Android-App-Modul, das in `publish/config.properties`
-unter `android.projectPath` eingetragen ist, die Veröffentlichung im Google Play Store.
+unter `android.project.path` eingetragen ist, die Veröffentlichung im Google Play Store.
 Es wird unabhängig vom allgemeinen Build-Plugin angewandt:
 
 ```kotlin
@@ -29,9 +29,15 @@ publish {
 }
 ```
 
-Die Datei enthält die erforderlichen Einstellungen `android.actions.publishApp`,
-`android.actions.publishListing`, `ios.enabled`, `android.projectPath`, `android.metadataPath`,
-`android.track`, `android.play.language` und `android.play.credentialsPath`. Beide Action-Flags
+Die Datei enthält die erforderlichen Einstellungen `android.actions.publishAppBundle`,
+`android.actions.publishListing`, `ios.actions.publish`, `android.project.path`,
+`android.project.metadataPath`,
+`android.play.track`, `android.play.language`, `android.play.credentialsPath`,
+`android.play.contact.mail`, `android.play.contact.phone` und
+`android.play.contact.website`. Die drei Kontakt-Keys müssen vorhanden sein; Mail und Website
+müssen einen Wert enthalten, während ein leerer Phone-Wert unterstützt wird. Sie werden als
+`contact-email.txt`, `contact-phone.txt` und `contact-website.txt` in die Play-Metadaten gestaged.
+Beide Action-Flags
 müssen gesetzt sein; `false` deaktiviert die jeweilige Aktion. `publishConfiguredRelease`
 veröffentlicht App und Listing unabhängig voneinander; sind beide Flags `false`, wird nichts
 veröffentlicht. Das Plugin prüft die erforderlichen Store-Metadaten, staged sie vor dem Publish
