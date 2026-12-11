@@ -25,13 +25,7 @@ abstract class StagePlayPublishingData : DefaultTask() {
     abstract val fileSystemOperations: FileSystemOperations
 
     @get:Input
-    abstract val androidEnabled: Property<Boolean>
-
-    @get:Input
     abstract val iosEnabled: Property<Boolean>
-
-    @get:Input
-    abstract val configurationFilePath: Property<String>
 
     @get:Input
     abstract val requiredFilePaths: ListProperty<String>
@@ -57,10 +51,6 @@ abstract class StagePlayPublishingData : DefaultTask() {
 
     @TaskAction
     fun stage() {
-        val configPath = configurationFilePath.get()
-        if (!androidEnabled.get()) {
-            throw GradleException("Android publishing is disabled in $configPath")
-        }
         if (iosEnabled.get()) {
             throw GradleException("iOS publishing is not implemented.")
         }

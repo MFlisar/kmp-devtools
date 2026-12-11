@@ -82,9 +82,7 @@ internal object PlayPublishingPlugin {
             "stagePlayPublishingData",
             StagePlayPublishingData::class.java
         ) {
-            androidEnabled.set(settings.androidEnabled)
             iosEnabled.set(settings.iosEnabled)
-            configurationFilePath.set(configFile.absolutePath)
             publishDirectoryPath.set(publishDirectory.absolutePath)
             language.set(settings.language)
             track.set(settings.track)
@@ -110,7 +108,8 @@ internal object PlayPublishingPlugin {
             project = project,
             stagePlayPublishingData = stagePlayPublishingData,
             cleanStagedPlayPublishingData = cleanStagedPlayPublishingData,
-            updateListing = settings.updateListing,
+            publishApp = settings.publishApp,
+            publishListing = settings.publishListing,
         )
 
     }
@@ -156,10 +155,10 @@ internal object PlayPublishingPlugin {
         android: ApplicationExtension,
     ) {
         val releaseSigningValues = mapOf(
-            "releaseStoreFile" to settings.releaseStoreFile,
-            "releaseStorePassword" to settings.releaseStorePassword,
-            "releaseKeyAlias" to settings.releaseKeyAlias,
-            "releaseKeyPassword" to settings.releaseKeyPassword,
+            "android.release.keystoreFile" to settings.releaseStoreFile,
+            "android.release.keystorePassword" to settings.releaseStorePassword,
+            "android.release.keyAlias" to settings.releaseKeyAlias,
+            "android.release.keyPassword" to settings.releaseKeyPassword,
         )
         val missingReleaseSigningProperties = releaseSigningValues
             .filterValues { it.isNullOrBlank() }
@@ -167,18 +166,19 @@ internal object PlayPublishingPlugin {
         val releaseStoreFile = settings.releaseStoreFile?.let(project.rootProject::file)
         val releaseSigningConfigured =
             missingReleaseSigningProperties.isEmpty() && releaseStoreFile?.isFile == true
+        val configuredReleaseRequested = settings.publishApp &&
+            project.gradle.startParameter.taskNames.any { it.contains("publishConfiguredRelease", ignoreCase = true) }
         val releaseArtifactTaskRequested = project.gradle.startParameter.taskNames.any { taskName ->
             taskName.contains("bundleRelease", ignoreCase = true) ||
                 taskName.contains("assembleRelease", ignoreCase = true) ||
-                taskName.contains("publishConfiguredRelease", ignoreCase = true) ||
                 (
                     taskName.contains("publish", ignoreCase = true) &&
                         (taskName.contains("bundle", ignoreCase = true) || taskName.contains("apk", ignoreCase = true))
                     )
-        }
+        } || configuredReleaseRequested
         if (releaseArtifactTaskRequested && !releaseSigningConfigured) {
             val missingProperties = missingReleaseSigningProperties
-                .ifEmpty { setOf("releaseStoreFile (must point to an existing keystore)") }
+                .ifEmpty { setOf("android.release.keystoreFile (must point to an existing keystore)") }
                 .joinToString()
             throw GradleException(
                 "Release signing is required. Set $missingProperties in publish/config.properties."
@@ -203,13 +203,14 @@ internal fun configurePlayPublishingTasks(
     project: Project,
     stagePlayPublishingData: TaskProvider<out Task>,
     cleanStagedPlayPublishingData: TaskProvider<out Task>,
-    updateListing: Boolean,
+    publishApp: Boolean,
+    publishListing: Boolean,
 ) {
     project.tasks.configureEach {
         when (name) {
             "generateReleasePlayResources" -> mustRunAfter(stagePlayPublishingData)
-            "publishReleaseBundle" -> dependsOn(stagePlayPublishingData)
-            "publishListing" -> if (updateListing) dependsOn(stagePlayPublishingData)
+            "publishReleaseBundle" -> if (publishApp) dependsOn(stagePlayPublishingData)
+            "publishListing" -> if (publishListing) dependsOn(stagePlayPublishingData)
         }
     }
 
@@ -221,9 +222,11 @@ internal fun configurePlayPublishingTasks(
 
     project.tasks.register("publishConfiguredRelease") {
         group = "publishing"
-        description = "Stages files from publish/ and publishes the configured Android release track."
-        dependsOn("publishReleaseBundle")
-        if (updateListing) {
+        description = "Stages files from publish/ and runs the configured Android publishing actions."
+        if (publishApp) {
+            dependsOn("publishReleaseBundle")
+        }
+        if (publishListing) {
             dependsOn("publishListing")
         }
     }

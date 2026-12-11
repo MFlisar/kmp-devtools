@@ -6,7 +6,8 @@ import javax.inject.Inject
 
 open class PlayPublishingExtension @Inject constructor(objects: ObjectFactory) {
 
-    val androidEnabled: Property<Boolean> = objects.property(Boolean::class.java)
+    val publishApp: Property<Boolean> = objects.property(Boolean::class.java)
+    val publishListing: Property<Boolean> = objects.property(Boolean::class.java)
     val iosEnabled: Property<Boolean> = objects.property(Boolean::class.java)
     val metadataPath: Property<String> = objects.property(String::class.java)
     val track: Property<String> = objects.property(String::class.java)
@@ -19,7 +20,8 @@ open class PlayPublishingExtension @Inject constructor(objects: ObjectFactory) {
     val releaseKeyPassword: Property<String> = objects.property(String::class.java)
 
     internal fun overrides() = PlayPublishingOverrides(
-        androidEnabled = androidEnabled.orNull,
+        publishApp = publishApp.orNull,
+        publishListing = publishListing.orNull,
         iosEnabled = iosEnabled.orNull,
         metadataPath = metadataPath.orNull,
         track = track.orNull,
@@ -32,7 +34,8 @@ open class PlayPublishingExtension @Inject constructor(objects: ObjectFactory) {
     )
 
     internal fun hasOverrides(): Boolean = listOf(
-        androidEnabled.isPresent,
+        publishApp.isPresent,
+        publishListing.isPresent,
         iosEnabled.isPresent,
         metadataPath.isPresent,
         track.isPresent,

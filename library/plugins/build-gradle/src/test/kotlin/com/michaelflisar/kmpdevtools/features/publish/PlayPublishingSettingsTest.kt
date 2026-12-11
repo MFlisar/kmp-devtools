@@ -6,20 +6,21 @@ import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class PlayPublishingSettingsTest {
 
     @Test
     fun readsRequiredAndOptionalSettings() {
         val settings = PlayPublishingSettings.from(properties().apply {
-            setProperty("releaseStoreFile", "keys/upload.jks")
-            setProperty("releaseStorePassword", "store-placeholder")
-            setProperty("releaseKeyAlias", "upload")
-            setProperty("releaseKeyPassword", "key-placeholder")
+            setProperty("android.release.keystoreFile", "keys/upload.jks")
+            setProperty("android.release.keystorePassword", "store-placeholder")
+            setProperty("android.release.keyAlias", "upload")
+            setProperty("android.release.keyPassword", "key-placeholder")
         }, File("publish/config.properties"))
 
-        assertEquals(true, settings.androidEnabled)
-        assertEquals(true, settings.updateListing)
+        assertEquals(true, settings.publishApp)
+        assertEquals(true, settings.publishListing)
         assertEquals(false, settings.iosEnabled)
         assertEquals("app/android", settings.androidProjectPath)
         assertEquals("src/main/play", settings.metadataPath)
@@ -33,18 +34,40 @@ class PlayPublishingSettingsTest {
     }
 
     @Test
+    fun ignoresLegacySigningPropertyNames() {
+        val settings = PlayPublishingSettings.from(
+            properties().apply {
+                setProperty("releaseStoreFile", "keys/upload.jks")
+                setProperty("releaseStorePassword", "store-placeholder")
+                setProperty("releaseKeyAlias", "upload")
+                setProperty("releaseKeyPassword", "key-placeholder")
+            },
+            File("publish/config.properties")
+        )
+
+        assertNull(settings.releaseStoreFile)
+        assertNull(settings.releaseStorePassword)
+        assertNull(settings.releaseKeyAlias)
+        assertNull(settings.releaseKeyPassword)
+    }
+
+    @Test
     fun explicitDslSettingsOverrideFileValuesAndLeaveOtherDefaultsIntact() {
         val settings = PlayPublishingSettings.from(
             properties(),
             File("publish/config.properties")
         ).withOverrides(
             PlayPublishingOverrides(
+                publishApp = false,
+                publishListing = false,
                 track = "beta",
                 language = "de-DE",
                 releaseKeyAlias = "override-alias",
             )
         )
 
+        assertEquals(false, settings.publishApp)
+        assertEquals(false, settings.publishListing)
         assertEquals("beta", settings.track)
         assertEquals("de-DE", settings.language)
         assertEquals("app/android", settings.androidProjectPath)
@@ -55,7 +78,7 @@ class PlayPublishingSettingsTest {
     @Test
     fun rejectsInvalidBooleanSettings() {
         val values = properties().apply {
-            setProperty("android.enabled", "sometimes")
+            setProperty("android.actions.publishApp", "sometimes")
         }
 
         val exception = assertFailsWith<GradleException> {
@@ -63,15 +86,15 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "'android.enabled' must be true or false in ${File("publish/config.properties").path}",
+            "'android.actions.publishApp' must be true or false in ${File("publish/config.properties").path}",
             exception.message
         )
     }
 
     @Test
-    fun rejectsInvalidUpdateListingSetting() {
+    fun rejectsInvalidPublishListingSetting() {
         val values = properties().apply {
-            setProperty("android.updateListing", "sometimes")
+            setProperty("android.actions.publishListing", "sometimes")
         }
 
         val exception = assertFailsWith<GradleException> {
@@ -79,15 +102,17 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "'android.updateListing' must be true or false in ${File("publish/config.properties").path}",
+            "'android.actions.publishListing' must be true or false in ${File("publish/config.properties").path}",
             exception.message
         )
     }
 
     @Test
-    fun reportsMissingUpdateListingSetting() {
+    fun reportsMissingPublishListingSettingEvenWhenLegacyKeysArePresent() {
         val values = properties().apply {
-            remove("android.updateListing")
+            remove("android.actions.publishListing")
+            setProperty("android.enabled", "true")
+            setProperty("android.updateListing", "true")
         }
 
         val exception = assertFailsWith<GradleException> {
@@ -95,7 +120,7 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "Missing 'android.updateListing' in ${File("publish/config.properties").path}",
+            "Missing 'android.actions.publishListing' in ${File("publish/config.properties").path}",
             exception.message
         )
     }
@@ -107,14 +132,14 @@ class PlayPublishingSettingsTest {
         }
 
         assertEquals(
-            "Missing 'android.enabled' in ${File("publish/config.properties").path}",
+            "Missing 'android.actions.publishApp' in ${File("publish/config.properties").path}",
             exception.message
         )
     }
 
     private fun properties() = Properties().apply {
-        setProperty("android.enabled", "true")
-        setProperty("android.updateListing", "true")
+        setProperty("android.actions.publishApp", "true")
+        setProperty("android.actions.publishListing", "true")
         setProperty("ios.enabled", "false")
         setProperty("android.projectPath", "app/android")
         setProperty("android.metadataPath", "src/main/play")

@@ -5,8 +5,8 @@ import java.io.File
 import java.util.Properties
 
 internal data class PlayPublishingSettings(
-    val androidEnabled: Boolean,
-    val updateListing: Boolean,
+    val publishApp: Boolean,
+    val publishListing: Boolean,
     val iosEnabled: Boolean,
     val androidProjectPath: String,
     val metadataPath: String,
@@ -20,7 +20,8 @@ internal data class PlayPublishingSettings(
 ) {
 
     fun withOverrides(overrides: PlayPublishingOverrides): PlayPublishingSettings = copy(
-        androidEnabled = overrides.androidEnabled ?: androidEnabled,
+        publishApp = overrides.publishApp ?: publishApp,
+        publishListing = overrides.publishListing ?: publishListing,
         iosEnabled = overrides.iosEnabled ?: iosEnabled,
         metadataPath = overrides.metadataPath ?: metadataPath,
         track = overrides.track ?: track,
@@ -54,25 +55,26 @@ internal data class PlayPublishingSettings(
                 properties.getProperty(name)?.trim()?.takeIf(String::isNotEmpty)
 
             return PlayPublishingSettings(
-                androidEnabled = boolean("android.enabled"),
-                updateListing = boolean("android.updateListing"),
+                publishApp = boolean("android.actions.publishApp"),
+                publishListing = boolean("android.actions.publishListing"),
                 iosEnabled = boolean("ios.enabled"),
                 androidProjectPath = required("android.projectPath"),
                 metadataPath = required("android.metadataPath"),
                 track = required("android.track"),
                 language = required("android.play.language"),
                 credentialsPath = required("android.play.credentialsPath"),
-                releaseStoreFile = optional("releaseStoreFile"),
-                releaseStorePassword = optional("releaseStorePassword"),
-                releaseKeyAlias = optional("releaseKeyAlias"),
-                releaseKeyPassword = optional("releaseKeyPassword"),
+                releaseStoreFile = optional("android.release.keystoreFile"),
+                releaseStorePassword = optional("android.release.keystorePassword"),
+                releaseKeyAlias = optional("android.release.keyAlias"),
+                releaseKeyPassword = optional("android.release.keyPassword"),
             )
         }
     }
 }
 
 internal data class PlayPublishingOverrides(
-    val androidEnabled: Boolean? = null,
+    val publishApp: Boolean? = null,
+    val publishListing: Boolean? = null,
     val iosEnabled: Boolean? = null,
     val metadataPath: String? = null,
     val track: String? = null,

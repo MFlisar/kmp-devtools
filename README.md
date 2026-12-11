@@ -29,14 +29,14 @@ publish {
 }
 ```
 
-Die Datei enthält die erforderlichen Einstellungen `android.enabled`,
-`android.updateListing`, `ios.enabled`, `android.projectPath`, `android.metadataPath`,
-`android.track`, `android.play.language` und `android.play.credentialsPath`. Das Plugin
-prüft die erforderlichen Store-Metadaten, staged sie vor dem Release-Publish und entfernt die
-gestagten Dateien nach dem Commit des Play-Edits. `android.updateListing=true` veröffentlicht
-zusätzlich zum Release-Bundle die Store-Einträge samt Bildern und Screenshots; bei `false`
-wird nur das Release-Bundle veröffentlicht. Listing-Bilder sind Play-Store-Metadaten und
-nicht an einen Track gebunden.
+Die Datei enthält die erforderlichen Einstellungen `android.actions.publishApp`,
+`android.actions.publishListing`, `ios.enabled`, `android.projectPath`, `android.metadataPath`,
+`android.track`, `android.play.language` und `android.play.credentialsPath`. Beide Action-Flags
+müssen gesetzt sein; `false` deaktiviert die jeweilige Aktion. `publishConfiguredRelease`
+veröffentlicht App und Listing unabhängig voneinander; sind beide Flags `false`, wird nichts
+veröffentlicht. Das Plugin prüft die erforderlichen Store-Metadaten, staged sie vor dem Publish
+und entfernt die gestagten Dateien nach dem Commit des Play-Edits. Listing-Bilder sind
+Play-Store-Metadaten und nicht an einen Track gebunden.
 
 Einzelne Store-Bilder liegen direkt unter `publish/images/<language>/` als
 `icon.png` und `feature-graphic.png`; optional kann dort auch `tv-banner.png` liegen.
@@ -47,10 +47,11 @@ allen gewünschten Bildern. PNG und JPEG werden unterstützt; nummerierte Namen 
 werden. Das Plugin staged diese Ordner und mappt einzelne Bilddateien in die von
 Gradle Play Publisher erwarteten Medienordner.
 
-Die optionalen Signing-Einträge `releaseStoreFile`, `releaseStorePassword`,
-`releaseKeyAlias` und `releaseKeyPassword` werden ebenfalls aus dieser Datei gelesen.
-Ein Release-Build benötigt alle vier Werte sowie einen vorhandenen Keystore. Werte aus
-`publish {}` überschreiben die entsprechenden Einträge der Datei:
+Die optionalen Signing-Einträge `android.release.keystoreFile`,
+`android.release.keystorePassword`, `android.release.keyAlias` und
+`android.release.keyPassword` werden ebenfalls aus dieser Datei gelesen. Ein Release-Build
+benötigt alle vier Werte sowie einen vorhandenen Keystore. Werte aus `publish {}` überschreiben
+die entsprechenden Einträge der Datei:
 
 ```kotlin
 publish {
@@ -59,8 +60,8 @@ publish {
 }
 ```
 
-`publish {}` unterstützt außerdem `androidEnabled`, `iosEnabled`, `metadataPath`,
-`track`, `language`, `credentialsPath` und die vier optionalen Signing-Werte. Die
+`publish {}` unterstützt außerdem `publishApp`, `publishListing`, `iosEnabled`,
+`metadataPath`, `track`, `language`, `credentialsPath` und die vier optionalen Signing-Werte. Die
 Konfigurationsdatei `publish/config.properties` im Root-Projekt bleibt der feste
 Ausgangspunkt. Da sie lokale Passwörter enthalten kann, muss sie im Consumer-Projekt
 von der Versionskontrolle ausgeschlossen werden. Das Publish-Plugin wendet den Play
