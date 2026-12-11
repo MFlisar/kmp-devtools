@@ -1,0 +1,208 @@
+package com.michaelflisar.kmpdevtools.features.publish
+
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import com.github.triplet.gradle.play.PlayPublisherExtension
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.tasks.Delete
+import java.io.File
+import java.util.Properties
+
+internal object PlayPublishingPlugin {
+
+    fun configure(project: Project, extension: PlayPublishingExtension) {
+        project.pluginManager.withPlugin("com.android.application") {
+            val configFile = defaultConfigFile(project)
+            if (configFile.isFile && isConfiguredProject(project, configFile)) {
+                project.pluginManager.apply("com.github.triplet.play")
+                project.extensions
+                    .getByType(ApplicationAndroidComponentsExtension::class.java)
+                    .finalizeDsl { android ->
+                        val settings = settingsForProject(project, extension, configFile) ?: return@finalizeDsl
+                        val publishDirectory = configFile.parentFile.canonicalFile
+                        val publisherKey = publishDirectory.resolve(settings.credentialsPath).canonicalFile
+                        project.extensions.getByType(PlayPublisherExtension::class.java).apply {
+                            serviceAccountCredentials.set(publisherKey)
+                            track.set(settings.track)
+                            defaultToAppBundles.set(true)
+                        }
+                        configureReleaseSigning(project, settings, android)
+                    }
+            }
+            project.afterEvaluate {
+                configureAndroidProject(project, extension)
+            }
+        }
+    }
+
+    private fun configureAndroidProject(project: Project, extension: PlayPublishingExtension) {
+        val configFile = defaultConfigFile(project)
+        val settings = settingsForProject(project, extension, configFile) ?: return
+        val androidProjectDirectory = project.rootProject.file(settings.androidProjectPath).canonicalFile
+        if (!project.plugins.hasPlugin("com.github.triplet.play")) {
+            throw GradleException(
+                "The Play Publisher plugin must be applied before Android variants are configured."
+            )
+        }
+
+        val publishDirectory = configFile.parentFile.canonicalFile
+        val stagedPlayMetadataDirectory = androidProjectDirectory
+            .resolve(settings.metadataPath)
+            .canonicalFile
+        if (!stagedPlayMetadataDirectory.toPath().startsWith(androidProjectDirectory.toPath()) ||
+            stagedPlayMetadataDirectory == androidProjectDirectory
+        ) {
+            throw GradleException("'android.metadataPath' must point to a subdirectory of 'android.projectPath'.")
+        }
+
+        val publisherKey = publishDirectory.resolve(settings.credentialsPath).canonicalFile
+        if (!publisherKey.toPath().startsWith(publishDirectory.toPath())) {
+            throw GradleException("'android.play.credentialsPath' must point to a file inside the publishing directory.")
+        }
+
+        val languageImages = publishDirectory.resolve("images").resolve(settings.language)
+        val listingFiles = publishDirectory.resolve("store").resolve(settings.language)
+        val releaseNotes = publishDirectory.resolve("release-notes.txt")
+        val requiredPlayPublishingFiles = listOf(
+            publishDirectory.resolve("default-language.txt"),
+            releaseNotes,
+            listingFiles.resolve("title.txt"),
+            listingFiles.resolve("short-description.txt"),
+            listingFiles.resolve("full-description.txt"),
+            languageImages.resolve("icon/1.png"),
+            languageImages.resolve("feature-graphic/1.png"),
+            languageImages.resolve("phone-screenshots/1.png"),
+            languageImages.resolve("phone-screenshots/2.png"),
+        )
+        val stagePlayPublishingData = project.tasks.register(
+            "stagePlayPublishingData",
+            StagePlayPublishingData::class.java
+        ) {
+            androidEnabled.set(settings.androidEnabled)
+            iosEnabled.set(settings.iosEnabled)
+            configurationFilePath.set(configFile.absolutePath)
+            publishDirectoryPath.set(publishDirectory.absolutePath)
+            language.set(settings.language)
+            track.set(settings.track)
+            requiredFilePaths.set(requiredPlayPublishingFiles.map(File::getAbsolutePath))
+            sourceFiles.from(
+                publishDirectory.resolve("default-language.txt"),
+                listingFiles,
+                languageImages,
+                releaseNotes,
+            )
+            destinationDirectory.fileValue(stagedPlayMetadataDirectory)
+        }
+
+        val cleanStagedPlayPublishingData = project.tasks.register(
+            "cleanStagedPlayPublishingData",
+            Delete::class.java
+        ) {
+            delete(stagedPlayMetadataDirectory)
+        }
+
+        project.tasks.configureEach {
+            when (name) {
+                "generateReleasePlayResources" -> mustRunAfter(stagePlayPublishingData)
+                "publishReleaseBundle" -> dependsOn(stagePlayPublishingData)
+            }
+        }
+
+        project.rootProject.tasks.configureEach {
+            if (name.startsWith("commitEditFor")) {
+                finalizedBy(cleanStagedPlayPublishingData)
+            }
+        }
+
+        project.tasks.register("publishConfiguredRelease") {
+            group = "publishing"
+            description = "Stages files from publish/ and publishes the configured Android release track."
+            dependsOn("publishReleaseBundle")
+        }
+
+    }
+
+    private fun settingsForProject(
+        project: Project,
+        extension: PlayPublishingExtension,
+        configFile: File,
+    ): PlayPublishingSettings? {
+        if (!configFile.isFile) {
+            if (extension.hasOverrides()) {
+                throw GradleException("Missing Play publishing configuration: ${configFile.path}")
+            }
+            return null
+        }
+
+        val fileSettings = PlayPublishingSettings.load(configFile)
+        val settings = fileSettings.withOverrides(extension.overrides())
+        val androidProjectDirectory = project.rootProject.file(settings.androidProjectPath).canonicalFile
+        if (!androidProjectDirectory.isDirectory) {
+            throw GradleException("'android.projectPath' must point to an existing Android application project.")
+        }
+        return settings.takeIf { androidProjectDirectory == project.projectDir.canonicalFile }
+    }
+
+    private fun defaultConfigFile(project: Project): File =
+        project.rootProject.layout.projectDirectory.file("publish/config.properties").asFile
+
+    private fun isConfiguredProject(project: Project, configFile: File): Boolean {
+        val properties = Properties().apply {
+            configFile.inputStream().use(::load)
+        }
+        val androidProjectPath = properties.getProperty("android.projectPath")?.trim()
+            ?.takeIf(String::isNotEmpty)
+            ?: throw GradleException("Missing 'android.projectPath' in ${configFile.path}")
+        return project.rootProject.file(androidProjectPath).canonicalFile ==
+            project.projectDir.canonicalFile
+    }
+
+    private fun configureReleaseSigning(
+        project: Project,
+        settings: PlayPublishingSettings,
+        android: ApplicationExtension,
+    ) {
+        val releaseSigningValues = mapOf(
+            "releaseStoreFile" to settings.releaseStoreFile,
+            "releaseStorePassword" to settings.releaseStorePassword,
+            "releaseKeyAlias" to settings.releaseKeyAlias,
+            "releaseKeyPassword" to settings.releaseKeyPassword,
+        )
+        val missingReleaseSigningProperties = releaseSigningValues
+            .filterValues { it.isNullOrBlank() }
+            .keys
+        val releaseStoreFile = settings.releaseStoreFile?.let(project.rootProject::file)
+        val releaseSigningConfigured =
+            missingReleaseSigningProperties.isEmpty() && releaseStoreFile?.isFile == true
+        val releaseArtifactTaskRequested = project.gradle.startParameter.taskNames.any { taskName ->
+            taskName.contains("bundleRelease", ignoreCase = true) ||
+                taskName.contains("assembleRelease", ignoreCase = true) ||
+                taskName.contains("publishConfiguredRelease", ignoreCase = true) ||
+                (
+                    taskName.contains("publish", ignoreCase = true) &&
+                        (taskName.contains("bundle", ignoreCase = true) || taskName.contains("apk", ignoreCase = true))
+                    )
+        }
+        if (releaseArtifactTaskRequested && !releaseSigningConfigured) {
+            val missingProperties = missingReleaseSigningProperties
+                .ifEmpty { setOf("releaseStoreFile (must point to an existing keystore)") }
+                .joinToString()
+            throw GradleException(
+                "Release signing is required. Set $missingProperties in publish/config.properties."
+            )
+        }
+
+        if (!releaseSigningConfigured) {
+            return
+        }
+
+        val releaseUpload = android.signingConfigs.create("releaseUpload").apply {
+            storeFile = releaseStoreFile
+            storePassword = requireNotNull(settings.releaseStorePassword)
+            keyAlias = requireNotNull(settings.releaseKeyAlias)
+            keyPassword = requireNotNull(settings.releaseKeyPassword)
+        }
+        android.buildTypes.getByName("release").signingConfig = releaseUpload
+    }
+}

@@ -38,6 +38,10 @@ gradlePlugin {
             id = "$groupID.$artifactId"
             implementationClass = "com.michaelflisar.kmpdevtools.BuildFilePlugin"
         }
+        create("publishPlugin") {
+            id = "$groupID.publish"
+            implementationClass = "com.michaelflisar.kmpdevtools.PublishPlugin"
+        }
         isAutomatedPublishing = true
     }
 }
@@ -45,6 +49,7 @@ gradlePlugin {
 dependencies {
 
     implementation(libs.gradle.maven.publish.plugin)
+    implementation(libs.play.publisher)
     implementation(libs.kotlin.gradle.plugin)
     implementation(libs.android.build.tools)
     implementation(libs.android.library)

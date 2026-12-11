@@ -12,6 +12,48 @@ Gradle-Tools für KMP-Projekte. Die Build- und Settings-Plugins lesen ihre gemei
 | `launch4j` | Erstellt einen Windows-Launcher; wird über `BuildFileUtil.registerLaunch4JTask()` registriert. |
 | `extractProguardMap` | Extrahiert die ProGuard-Mapping-Datei aus dem Release-AAB; wird über `BuildFileUtil.registerExtractProguardMapFromAABTask()` registriert und nach `bundleRelease` ausgeführt. |
 
+## Android-App-Veröffentlichung
+
+Das separate Publish-Plugin (`io.github.mflisar.kmpdevtools.publish`) konfiguriert für das
+Android-App-Modul, das in `publish/config.properties`
+unter `android.projectPath` eingetragen ist, die Veröffentlichung im Google Play Store.
+Es wird unabhängig vom allgemeinen Build-Plugin angewandt:
+
+```kotlin
+plugins {
+    id("io.github.mflisar.kmpdevtools.publish") version "<version>"
+}
+
+publish {
+    track.set("beta")
+}
+```
+
+Die Datei enthält die bisherigen Einstellungen `android.enabled`, `ios.enabled`,
+`android.projectPath`, `android.metadataPath`, `android.track`,
+`android.play.language` und `android.play.credentialsPath`. Das Plugin prüft die
+erforderlichen Store-Metadaten, staged sie vor dem Release-Publish und entfernt die
+gestagten Dateien nach dem Commit des Play-Edits.
+
+Die optionalen Signing-Einträge `releaseStoreFile`, `releaseStorePassword`,
+`releaseKeyAlias` und `releaseKeyPassword` werden ebenfalls aus dieser Datei gelesen.
+Ein Release-Build benötigt alle vier Werte sowie einen vorhandenen Keystore. Werte aus
+`publish {}` überschreiben die entsprechenden Einträge der Datei:
+
+```kotlin
+publish {
+    track.set("beta")
+    language.set("en-US")
+}
+```
+
+`publish {}` unterstützt außerdem `androidEnabled`, `iosEnabled`, `metadataPath`,
+`track`, `language`, `credentialsPath` und die vier optionalen Signing-Werte. Die
+Konfigurationsdatei `publish/config.properties` im Root-Projekt bleibt der feste
+Ausgangspunkt. Da sie lokale Passwörter enthalten kann, muss sie im Consumer-Projekt
+von der Versionskontrolle ausgeschlossen werden. Das Publish-Plugin wendet den Play
+Publisher selbst an.
+
 Im Menü von `devTools` stehen zur Verfügung:
 
 | Werkzeug | Funktion |

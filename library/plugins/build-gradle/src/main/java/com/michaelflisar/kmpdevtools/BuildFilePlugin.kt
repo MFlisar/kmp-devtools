@@ -26,12 +26,7 @@ import org.gradle.api.tasks.TaskAction
 
 class BuildFilePlugin : Plugin<Project> {
 
-    private lateinit var project: Project
-
     override fun apply(project: Project) {
-
-        this.project = project
-
         //val ext = project.extensions.create("buildFilePlugin", BuildFilePluginExtension::class.java)
 
         // 1) register root tasks

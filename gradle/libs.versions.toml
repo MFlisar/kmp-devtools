@@ -8,6 +8,7 @@ compose =                       "1.8.2"
 buildkonfig =                   "0.21.2"
 launch4j =                      "3.0.7"
 kotlinx-serialization = 	    "1.11.0"
+play-publisher =                "4.1.2"
 
 [plugins]
 
@@ -40,4 +41,4 @@ buildkonfig-plugin =                { module = "com.codingfeline.buildkonfig:com
 buildkonfig-compiler =              { module = "com.codingfeline.buildkonfig:buildkonfig-compiler",         version.ref = "buildkonfig" }
 kotlinx-serialization-json =	    { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", 	        version.ref = "kotlinx-serialization" }
 dokka =	                            { module = "org.jetbrains.dokka:dokka-gradle-plugin", 	                version.ref = "dokka" }
-
+play-publisher =                    { module = "com.github.triplet.gradle:play-publisher",                 version.ref = "play-publisher" }
