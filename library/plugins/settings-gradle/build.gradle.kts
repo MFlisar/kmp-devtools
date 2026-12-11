@@ -16,7 +16,7 @@ plugins {
 val description = "a gradle settings file plugin that provides common functions for kmp libraries"
 
 // Module
-val artifactId = "plugins-settings-gradle"
+val artifactId = "settings-plugin"
 
 // Library
 val libraryName = "kmp-devtools"
