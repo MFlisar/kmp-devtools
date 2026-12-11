@@ -19,6 +19,7 @@ class PlayPublishingSettingsTest {
         }, File("publish/config.properties"))
 
         assertEquals(true, settings.androidEnabled)
+        assertEquals(true, settings.updateListing)
         assertEquals(false, settings.iosEnabled)
         assertEquals("app/android", settings.androidProjectPath)
         assertEquals("src/main/play", settings.metadataPath)
@@ -68,6 +69,38 @@ class PlayPublishingSettingsTest {
     }
 
     @Test
+    fun rejectsInvalidUpdateListingSetting() {
+        val values = properties().apply {
+            setProperty("android.updateListing", "sometimes")
+        }
+
+        val exception = assertFailsWith<GradleException> {
+            PlayPublishingSettings.from(values, File("publish/config.properties"))
+        }
+
+        assertEquals(
+            "'android.updateListing' must be true or false in ${File("publish/config.properties").path}",
+            exception.message
+        )
+    }
+
+    @Test
+    fun reportsMissingUpdateListingSetting() {
+        val values = properties().apply {
+            remove("android.updateListing")
+        }
+
+        val exception = assertFailsWith<GradleException> {
+            PlayPublishingSettings.from(values, File("publish/config.properties"))
+        }
+
+        assertEquals(
+            "Missing 'android.updateListing' in ${File("publish/config.properties").path}",
+            exception.message
+        )
+    }
+
+    @Test
     fun reportsMissingRequiredSettingsWithoutLeakingValues() {
         val exception = assertFailsWith<GradleException> {
             PlayPublishingSettings.from(Properties(), File("publish/config.properties"))
@@ -81,6 +114,7 @@ class PlayPublishingSettingsTest {
 
     private fun properties() = Properties().apply {
         setProperty("android.enabled", "true")
+        setProperty("android.updateListing", "true")
         setProperty("ios.enabled", "false")
         setProperty("android.projectPath", "app/android")
         setProperty("android.metadataPath", "src/main/play")

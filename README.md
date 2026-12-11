@@ -29,11 +29,14 @@ publish {
 }
 ```
 
-Die Datei enthält die bisherigen Einstellungen `android.enabled`, `ios.enabled`,
-`android.projectPath`, `android.metadataPath`, `android.track`,
-`android.play.language` und `android.play.credentialsPath`. Das Plugin prüft die
-erforderlichen Store-Metadaten, staged sie vor dem Release-Publish und entfernt die
-gestagten Dateien nach dem Commit des Play-Edits.
+Die Datei enthält die erforderlichen Einstellungen `android.enabled`,
+`android.updateListing`, `ios.enabled`, `android.projectPath`, `android.metadataPath`,
+`android.track`, `android.play.language` und `android.play.credentialsPath`. Das Plugin
+prüft die erforderlichen Store-Metadaten, staged sie vor dem Release-Publish und entfernt die
+gestagten Dateien nach dem Commit des Play-Edits. `android.updateListing=true` veröffentlicht
+zusätzlich zum Release-Bundle die Store-Einträge samt Bildern und Screenshots; bei `false`
+wird nur das Release-Bundle veröffentlicht. Listing-Bilder sind Play-Store-Metadaten und
+nicht an einen Track gebunden.
 
 Einzelne Store-Bilder liegen direkt unter `publish/images/<language>/` als
 `icon.png` und `feature-graphic.png`; optional kann dort auch `tv-banner.png` liegen.

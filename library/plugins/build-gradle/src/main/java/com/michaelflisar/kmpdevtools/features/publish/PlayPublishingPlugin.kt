@@ -5,7 +5,9 @@ import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.github.triplet.gradle.play.PlayPublisherExtension
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.tasks.Delete
+import org.gradle.api.tasks.TaskProvider
 import java.io.File
 import java.util.Properties
 
@@ -104,24 +106,12 @@ internal object PlayPublishingPlugin {
             delete(stagedPlayMetadataDirectory)
         }
 
-        project.tasks.configureEach {
-            when (name) {
-                "generateReleasePlayResources" -> mustRunAfter(stagePlayPublishingData)
-                "publishReleaseBundle" -> dependsOn(stagePlayPublishingData)
-            }
-        }
-
-        project.rootProject.tasks.configureEach {
-            if (name.startsWith("commitEditFor")) {
-                finalizedBy(cleanStagedPlayPublishingData)
-            }
-        }
-
-        project.tasks.register("publishConfiguredRelease") {
-            group = "publishing"
-            description = "Stages files from publish/ and publishes the configured Android release track."
-            dependsOn("publishReleaseBundle")
-        }
+        configurePlayPublishingTasks(
+            project = project,
+            stagePlayPublishingData = stagePlayPublishingData,
+            cleanStagedPlayPublishingData = cleanStagedPlayPublishingData,
+            updateListing = settings.updateListing,
+        )
 
     }
 
@@ -206,5 +196,35 @@ internal object PlayPublishingPlugin {
             keyPassword = requireNotNull(settings.releaseKeyPassword)
         }
         android.buildTypes.getByName("release").signingConfig = releaseUpload
+    }
+}
+
+internal fun configurePlayPublishingTasks(
+    project: Project,
+    stagePlayPublishingData: TaskProvider<out Task>,
+    cleanStagedPlayPublishingData: TaskProvider<out Task>,
+    updateListing: Boolean,
+) {
+    project.tasks.configureEach {
+        when (name) {
+            "generateReleasePlayResources" -> mustRunAfter(stagePlayPublishingData)
+            "publishReleaseBundle" -> dependsOn(stagePlayPublishingData)
+            "publishListing" -> if (updateListing) dependsOn(stagePlayPublishingData)
+        }
+    }
+
+    project.rootProject.tasks.configureEach {
+        if (name.startsWith("commitEditFor")) {
+            finalizedBy(cleanStagedPlayPublishingData)
+        }
+    }
+
+    project.tasks.register("publishConfiguredRelease") {
+        group = "publishing"
+        description = "Stages files from publish/ and publishes the configured Android release track."
+        dependsOn("publishReleaseBundle")
+        if (updateListing) {
+            dependsOn("publishListing")
+        }
     }
 }

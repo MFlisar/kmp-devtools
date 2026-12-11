@@ -6,6 +6,7 @@ import java.util.Properties
 
 internal data class PlayPublishingSettings(
     val androidEnabled: Boolean,
+    val updateListing: Boolean,
     val iosEnabled: Boolean,
     val androidProjectPath: String,
     val metadataPath: String,
@@ -54,6 +55,7 @@ internal data class PlayPublishingSettings(
 
             return PlayPublishingSettings(
                 androidEnabled = boolean("android.enabled"),
+                updateListing = boolean("android.updateListing"),
                 iosEnabled = boolean("ios.enabled"),
                 androidProjectPath = required("android.projectPath"),
                 metadataPath = required("android.metadataPath"),
