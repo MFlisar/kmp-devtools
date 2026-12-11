@@ -18,6 +18,7 @@ val description = "a gradle build file plugin that provides common functions for
 
 // Module
 val artifactId = "plugins-build-gradle"
+val artifactId2 = "plugins-publish-gradle"
 
 // Library
 val libraryName = "kmp-devtools"
@@ -39,7 +40,7 @@ gradlePlugin {
             implementationClass = "com.michaelflisar.kmpdevtools.BuildFilePlugin"
         }
         create("publishPlugin") {
-            id = "$groupID.publish"
+            id = "$groupID.$artifactId2"
             implementationClass = "com.michaelflisar.kmpdevtools.PublishPlugin"
         }
         isAutomatedPublishing = true

@@ -35,6 +35,15 @@ Die Datei enthält die bisherigen Einstellungen `android.enabled`, `ios.enabled`
 erforderlichen Store-Metadaten, staged sie vor dem Release-Publish und entfernt die
 gestagten Dateien nach dem Commit des Play-Edits.
 
+Einzelne Store-Bilder liegen direkt unter `publish/images/<language>/` als
+`icon.png` und `feature-graphic.png`; optional kann dort auch `tv-banner.png` liegen.
+Mehrere Screenshots kommen in die Ordner `phone-screenshots/`, `tablet-screenshots/`,
+`large-tablet-screenshots/`, `tv-screenshots/` oder `wear-screenshots/`, jeweils mit
+allen gewünschten Bildern. PNG und JPEG werden unterstützt; nummerierte Namen wie
+`01.png`, `02.png` werden empfohlen, weil sie alphabetisch sortiert veröffentlicht
+werden. Das Plugin staged diese Ordner und mappt einzelne Bilddateien in die von
+Gradle Play Publisher erwarteten Medienordner.
+
 Die optionalen Signing-Einträge `releaseStoreFile`, `releaseStorePassword`,
 `releaseKeyAlias` und `releaseKeyPassword` werden ebenfalls aus dieser Datei gelesen.
 Ein Release-Build benötigt alle vier Werte sowie einen vorhandenen Keystore. Werte aus

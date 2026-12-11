@@ -6,6 +6,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -34,6 +35,9 @@ abstract class StagePlayPublishingData : DefaultTask() {
 
     @get:Input
     abstract val requiredFilePaths: ListProperty<String>
+
+    @get:Input
+    abstract val minimumImageCountsByDirectory: MapProperty<String, Int>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -70,12 +74,29 @@ abstract class StagePlayPublishingData : DefaultTask() {
             )
         }
 
+        val insufficientImages = PlayPublishingImageRequirements.findInsufficient(
+            minimumImageCountsByDirectory.get()
+        )
+        if (insufficientImages.isNotEmpty()) {
+            throw GradleException(
+                "Play publishing image directories do not contain enough images:\n" +
+                    insufficientImages.joinToString("\n")
+            )
+        }
+
         val publishRoot = File(publishDirectoryPath.get())
         val languageValue = language.get()
         val trackValue = track.get()
         val listings = publishRoot.resolve("store").resolve(languageValue)
         val images = publishRoot.resolve("images").resolve(languageValue)
         val releaseNotes = publishRoot.resolve("release-notes.txt")
+        val graphicsPath = "listings/$languageValue/graphics"
+        val singleImageFiles = mapOf(
+            "icon" to images.resolve("icon.png"),
+            "feature-graphic" to images.resolve("feature-graphic.png"),
+            "tv-banner" to images.resolve("tv-banner.png"),
+        )
+        val singleImageFileNames = singleImageFiles.values.map(File::getName).toSet()
 
         fileSystemOperations.sync {
             from(publishRoot.resolve("default-language.txt"))
@@ -83,7 +104,19 @@ abstract class StagePlayPublishingData : DefaultTask() {
                 into("listings/$languageValue")
             }
             from(images) {
-                into("listings/$languageValue/graphics")
+                eachFile {
+                    if (relativePath.pathString in singleImageFileNames) {
+                        exclude()
+                    }
+                }
+                into(graphicsPath)
+            }
+            singleImageFiles.forEach { (mediaType, imageFile) ->
+                if (imageFile.isFile) {
+                    from(imageFile) {
+                        into("$graphicsPath/$mediaType")
+                    }
+                }
             }
             from(releaseNotes) {
                 into("release-notes/$languageValue")
@@ -92,4 +125,26 @@ abstract class StagePlayPublishingData : DefaultTask() {
             into(destinationDirectory.get().asFile)
         }
     }
+}
+
+internal object PlayPublishingImageRequirements {
+
+    private val supportedExtensions = setOf("png", "jpg", "jpeg")
+
+    fun findInsufficient(requiredImageCounts: Map<String, Int>): List<String> =
+        requiredImageCounts.toSortedMap().mapNotNull { (path, minimumCount) ->
+            val directory = File(path)
+            if (!directory.isDirectory) {
+                return@mapNotNull "$path (directory is missing; requires at least $minimumCount images)"
+            }
+
+            val imageCount = directory.walkTopDown()
+                .filter { it.isFile && it.extension.lowercase() in supportedExtensions }
+                .count()
+            if (imageCount < minimumCount) {
+                "$path (requires at least $minimumCount images, found $imageCount)"
+            } else {
+                null
+            }
+        }
 }

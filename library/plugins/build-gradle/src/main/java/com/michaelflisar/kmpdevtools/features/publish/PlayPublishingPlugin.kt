@@ -70,10 +70,11 @@ internal object PlayPublishingPlugin {
             listingFiles.resolve("title.txt"),
             listingFiles.resolve("short-description.txt"),
             listingFiles.resolve("full-description.txt"),
-            languageImages.resolve("icon/1.png"),
-            languageImages.resolve("feature-graphic/1.png"),
-            languageImages.resolve("phone-screenshots/1.png"),
-            languageImages.resolve("phone-screenshots/2.png"),
+            languageImages.resolve("icon.png"),
+            languageImages.resolve("feature-graphic.png"),
+        )
+        val minimumPlayPublishingImageCountsByDirectory = mapOf(
+            languageImages.resolve("phone-screenshots").absolutePath to 2,
         )
         val stagePlayPublishingData = project.tasks.register(
             "stagePlayPublishingData",
@@ -86,6 +87,7 @@ internal object PlayPublishingPlugin {
             language.set(settings.language)
             track.set(settings.track)
             requiredFilePaths.set(requiredPlayPublishingFiles.map(File::getAbsolutePath))
+            minimumImageCountsByDirectory.set(minimumPlayPublishingImageCountsByDirectory)
             sourceFiles.from(
                 publishDirectory.resolve("default-language.txt"),
                 listingFiles,
