@@ -29,7 +29,7 @@ object VersionSynchronizer {
         RegexOption.MULTILINE
     )
     private val settingsVersion = Regex(
-        """^([ \t]*id\([ \t]*"io\.github\.mflisar\.kmpdevtools\.plugins-settings-gradle"[ \t]*\)[ \t]*version[ \t]*")([^"\r\n]+)(")""",
+        """^([ \t]*id\([ \t]*"io\.github\.mflisar\.kmpdevtools\.settings-plugin"[ \t]*\)[ \t]*version[ \t]*")([^"\r\n]+)(")""",
         RegexOption.MULTILINE
     )
     private val workflowVersion = Regex(
